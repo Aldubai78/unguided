@@ -37,19 +37,19 @@ export interface AppConfig {
 //   PC dev:  page http://localhost:8091      -> API http://localhost:8001
 //   phone:   page http://192.168.1.122:8091  -> API http://192.168.1.122:8001
 //
-// RELEASE (APK / native): hardcoded Tailscale Funnel URL. The phone is often
+// RELEASE (APK / native): hardcoded DuckDNS/NPM URL. The phone is often
 // off the local WiFi (cellular, different network), so a LAN-derived URL
-// would break. The funnel URL is stable and works anywhere the phone has
-// internet access.
+// would break. The DuckDNS URL is stable and works anywhere the phone has
+// internet access. NPM handles TLS (Let's Encrypt) and proxies 443->8001.
 // ---------------------------------------------------------------------------
 const API_PORT = 8001;
-const RELEASE_SERVER_URL = "https://hofserver.tailcf3f27.ts.net:8443";
+const RELEASE_SERVER_URL = "https://storm.houseoffrank.duckdns.org";
 
 function resolveServerUrl(): string {
   // Explicit override wins everywhere (dev + release). Inlined at bundle time
   // by Expo (EXPO_PUBLIC_*), so it works on native dev (Expo Go) where there's
   // no window.location to derive from. Example:
-  //   EXPO_PUBLIC_SERVER_URL=https://hofserver.tailcf3f27.ts.net:8443 npx expo start
+  //   EXPO_PUBLIC_SERVER_URL=https://storm.houseoffrank.duckdns.org npx expo start
   const envOverride = process.env.EXPO_PUBLIC_SERVER_URL;
   if (envOverride && envOverride.trim().length > 0) {
     return envOverride.trim().replace(/\/+$/, "");

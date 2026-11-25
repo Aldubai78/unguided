@@ -53,7 +53,7 @@ expo-file-system · WebSocket · Canvas (games)
 
 ## 🔌 Backend
 
-The app talks to the **DougLabs Sandbox** backend (port 8002) via five endpoints:
+The app talks to the **NAS Storm server** (`192.168.1.252:8001`, Docker container `storm:latest`) via five endpoints:
 
 | Endpoint | Purpose |
 |----------|---------|
@@ -65,7 +65,9 @@ The app talks to the **DougLabs Sandbox** backend (port 8002) via five endpoints
 
 All `/app/*` are gate-exempt (no entry gate) but auth-gated by `X-Gym-Token`.
 
-Backend code lives in `../douglabs_sandbox/` (separate project, port 8002, tmux `DLsandbox`).
+**Public URL (release builds):** `https://storm.houseoffrank.duckdns.org` — DuckDNS/NPM pointing at the NAS Storm server. Replaced the old Tailscale Funnel (`hofserver.tailcf3f27.ts.net:8443`) on 2026-11-25; the funnel is deprecated.
+
+> **Note (2026-11-25):** The old DougLabs Sandbox (port 8002) is retired. The NAS is the permanent backend home. The PC's `douglabs_sandbox/` is now reference-only.
 
 ## 🚀 Development
 
