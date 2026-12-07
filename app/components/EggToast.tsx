@@ -99,6 +99,7 @@ export default function EggToast({
     // onDismiss> can fail), still complete the deferred action.
     if (opts.onDone) {
       doneFallbackRef.current = setTimeout(fireDone, 800);
+    }
     // Cue plays with the modal pop: explicit `sound` takes priority, else the
     // `stage` cue, else silent. Stages 1–4 play the coin/1-up cue; only the
     // final stage (5, World Wide Table) plays the easter-egg-complete cue.
@@ -135,7 +136,11 @@ export default function EggToast({
   const ref = useMemo<EggToastHandle>(() => ({ open }), [open]);
   useEffect(() => {
     handle(ref);
-    return () => handle(null);
+    return () => {
+      handle(null);
+      // Don't fire a stale fallback after the egg unmounts.
+      clearDoneFallback();
+    };
   }, [handle, ref]);
 
   // The card content (shared by the <Modal> and inline wrappers).
