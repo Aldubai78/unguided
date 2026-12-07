@@ -88,6 +88,10 @@ export function soundOneUp(): void {
 export function soundStageClear(): void {
   loadAndPlay("stageclear", assetUrl("../../../assets/sounds/stageclear.wav"));
 }
+// Easter-egg progress-reset cue (double-tap the 🦈). SMB pipe-entering rip.
+export function soundSmbPipe(): void {
+  loadAndPlay("smbpipe", assetUrl("../../../assets/sounds/smbpipe.wav"));
+}
 
 export {
   initAudio,

@@ -92,7 +92,7 @@ function write(key: string, value: string): void {
 function readProgress(): number {
   if (_memberId == null) return 0;
   const p = parseInt(read(progressKey(), "0"), 10);
-  return isNaN(p) ? 0 : Math.max(0, Math.min(4, p));
+  return isNaN(p) ? 0 : Math.max(0, Math.min(5, p));
 }
 
 /** Read member-scoped scaled flag. Returns false when not signed in. */
@@ -104,7 +104,7 @@ function readScaledFlag(): boolean {
 /** Write member-scoped progress. No-op when not signed in. */
 function writeProgress(n: number): void {
   if (_memberId == null) return;
-  write(progressKey(), String(Math.max(0, Math.min(4, n))));
+  write(progressKey(), String(Math.max(0, Math.min(5, n))));
 }
 
 /** Write member-scoped scaled flag. No-op when not signed in. */
@@ -113,12 +113,12 @@ function writeScaledFlag(v: boolean): void {
   write(scaledKey(), v ? "1" : "0");
 }
 
-/** Current progress (0–4). Test override takes precedence. */
+/** Current progress (0–5). Test override takes precedence. */
 export function getProgress(): number {
   const test = read(TEST_KEY, "0");
   if (test !== "0") {
     const t = parseInt(test, 10);
-    if (!isNaN(t) && t >= 0 && t <= 4) return t;
+    if (!isNaN(t) && t >= 0 && t <= 5) return t;
   }
   return readProgress();
 }
@@ -149,15 +149,15 @@ export function advance(from: number): number {
   return next;
 }
 
-/** Is the Pac-Man pill visible? (progress >= 4 OR test override >= 4) */
+/** Is the Pac-Man pill visible? (progress >= 5 OR test override >= 5) */
 export function isUnlocked(): boolean {
-  return getProgress() >= 4;
+  return getProgress() >= 5;
 }
 
 /**
  * Should the 🥚 counter appear in the AppHeader?
  * True when: scaled flag is set, OR progress > 0 (and not yet unlocked).
- * Hidden when: progress === 4 (unlocked, back to normal) or nothing happened.
+ * Hidden when: progress === 5 (unlocked, back to normal) or nothing happened.
  */
 export function showEggIndicator(): boolean {
   const p = getProgress();
@@ -166,14 +166,25 @@ export function showEggIndicator(): boolean {
 
 /** Set the test override. Pass 0–4. Device-global (not member-scoped). */
 export function setTestOverride(n: number): void {
-  write(TEST_KEY, String(Math.max(0, Math.min(4, n))));
+  write(TEST_KEY, String(Math.max(0, Math.min(5, n))));
 }
 
-/** Reset all egg state (real + test) for the bound member. For testing. */
+/**
+ * Reset all egg state for the bound member. Fired by the double-tap 🦈 in
+ * AppHeader. Clears: egg progress, scaled flag, the arcade-intro ("first
+ * Pac-Man animation") seen flag, and the device-global test override.
+ */
 export function reset(): void {
   if (_memberId != null) {
     writeProgress(0);
     writeScaledFlag(false);
+    // Re-arm the arcade intro so the cinematic replays on next Pac-Man entry.
+    // Member-scoped (same scope as the egg progress).
+    try {
+      localStorage.removeItem(`unguided.pacman.arcadeSeen.${_memberId}`);
+    } catch {
+      /* storage unavailable — ignore */
+    }
   }
   write(TEST_KEY, "0");
 }

@@ -14,7 +14,7 @@ import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from "react-nati
 import { useFocusEffect } from "@react-navigation/native";
 import { useAuth } from "../src/AuthContext";
 import type { WorkoutLog } from "../src/apiTypes";
-import { consumeMantraPin, consumeFirstSignInPin } from "../src/pacmanProgress";
+import { consumeMantraPin, consumeFirstSignInPin, getProgress, getScaledFlag } from "../src/pacmanProgress";
 import { colors, radius, spacing, type } from "../src/theme";
 
 import { oneLine, twoLines } from "../src/textFit";
@@ -128,8 +128,16 @@ export default function OpenGymLanding({ navigation }: any) {
   useFocusEffect(
     React.useCallback(() => {
       // S6.3: after returning from Snake, ALWAYS show the egg mantra.
+      // Once the egg has started (🥚 0/4 → 4/4, incl. 4/4), the return shows
+      // the stuck/reset hint. Only a return where the egg never started
+      // (progress 0 + no scaled flag) keeps the original "pause at 30" nudge.
       if (consumeMantraPin()) {
-        setTag("pause the snake at 30. the rest is up to you.");
+        const eggStarted = getProgress() > 0 || getScaledFlag();
+        if (eggStarted) {
+          setTag("stuck? double tap the 🦈 to reset the 🥚.");
+        } else {
+          setTag("pause the snake at 30. the rest is up to you.");
+        }
       } else if (consumeFirstSignInPin()) {
         setTag("read the mantras to find the easter eggs.");
       } else {

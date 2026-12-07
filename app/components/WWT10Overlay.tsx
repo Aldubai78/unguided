@@ -13,7 +13,7 @@
 //
 // W7: ambient sync state (red/green dot + unguided.snake.submitted.*) removed.
 // Update/Backup are explicit actions — no ambient sync indicator.
-import React, { useState, useCallback } from "react";
+import React, { useState, useRef, useCallback } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, Modal, ActivityIndicator } from "react-native";
 import { api } from "../src/api";
 import type { SnakeDifficulty, LeaderboardResult } from "../src/apiTypes";
@@ -36,6 +36,10 @@ const C = {
   row: "#1a1a1a",
   rowBorder: "#2a2a2a",
 };
+
+import { advance, getProgress, isUnlocked } from "../src/pacmanProgress";
+import EggToast from "./EggToast";
+import type { EggToastHandle } from "./EggToast";
 
 export type Board = "snake" | "pacman";
 
@@ -107,6 +111,28 @@ export default function WWT10Overlay({ score, diff, board = "snake", label = "WW
     loadLocal(diff);
   }, [diff, loadLocal]);
 
+  // S6.3: egg 5 — on a SUCCESSFUL Snake leaderboard sync (rx or scaled) while
+  // at 4/5, advance to 5/5 (which reveals the PAC-MAN pill). Pac-Man board
+  // (isPacman) is excluded — egg 5 is the snake WWT10 sync.
+  const [egg, setEgg] = useState<EggToastHandle | null>(null);
+  const egg5Fired = useRef(false);
+  const fireEgg5 = useCallback(() => {
+    if (egg5Fired.current) return;
+    if (getProgress() !== 4) return;
+    egg5Fired.current = true;
+    advance(4); // → 5/5
+    setTimeout(() => {
+      egg?.open({
+        title: "🥚 EASTER EGG",
+        body: "5/5 — TOP synced. PAC-MAN unlocked. 🟡",
+        emoji: "🟡",
+        okText: "🟡 Let's go",
+        color: "#ffe600",
+        stage: 5,
+      });
+    }, 300);
+  }, [egg]);
+
   const handleUpdate = useCallback(async () => {
     if (submitting || !confirm) return;
     setSubmitting(true);
@@ -135,6 +161,8 @@ export default function WWT10Overlay({ score, diff, board = "snake", label = "WW
         : await api.submitScore({ diff, score });
       setData(result);
       writeCache(mid, boardKeyFor(diff), result);
+      // S6.3: egg 5 — only on the snake board (rx/scaled), after a real sync.
+      if (!isPacman) fireEgg5();
     } catch {
       // Network failure — fall back to cache.
       const cached = readCache(mid, boardKeyFor(diff));
@@ -143,7 +171,7 @@ export default function WWT10Overlay({ score, diff, board = "snake", label = "WW
       setSubmitting(false);
       setConfirmOpen(false);
     }
-  }, [submitting, confirm, reauth, diff, score, mid, boardKeyFor, isPacman]);
+  }, [submitting, confirm, reauth, diff, score, mid, boardKeyFor, isPacman, fireEgg5]);
 
   // Re-read cache when member ID changes (e.g., sign-in / sign-out).
   React.useEffect(() => {
@@ -269,6 +297,9 @@ export default function WWT10Overlay({ score, diff, board = "snake", label = "WW
             dims — no stacked dim layers. */}
         <FreakConfirm handle={setConfirm} inline />
       </Modal>
+      {/* S6.3: egg 5 unlock toast — renders at overlay level (not in the
+          Modal), so it shows over the re-rendered board after a sync. */}
+      <EggToast handle={setEgg} />
     </>
   );
 }

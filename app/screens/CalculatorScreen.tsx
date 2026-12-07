@@ -42,11 +42,11 @@ export default function CalculatorScreen() {
   const showEgg4 = useCallback(
     (w: string) => {
       eggFired.current = true;
-      advance(3); // → 4/4
+      advance(3); // → 4/5
       setTimeout(() => {
         egg?.open({
           title: "🥚 EASTER EGG",
-          body: `4/4 — Your 5-rep pac-max is ${w} kg. PAC-MAN unlocked. 🟡`,
+          body: `4/5 — Your 5-rep pac-max is ${w} kg. Where does your TOP score rank? 🥚`,
           emoji: "🟡",
           okText: "🟡 Let's go",
           color: "#ffe600",

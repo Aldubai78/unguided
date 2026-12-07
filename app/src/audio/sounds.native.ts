@@ -76,9 +76,10 @@ const pextralife = require("../../assets/sounds/pextralife.wav");
 const tens = require("../../assets/sounds/tenseconds.wav");
 const m1up = require("../../assets/sounds/m1up.wav");
 const stageclear = require("../../assets/sounds/stageclear.wav");
+const smbpipe = require("../../assets/sounds/smbpipe.wav");
 
 const ASSETS: Record<string, unknown> = {
-  bleep, waa, tick, longtick, tens, m1up, stageclear,
+  bleep, waa, tick, longtick, tens, m1up, stageclear, smbpipe,
   pdot_hi, pdot_lo, ppower, peatghost, pdeath, pfruit, pextralife,
 };
 const S = (name: string) => ASSETS[name] ?? bleep;
@@ -144,4 +145,8 @@ export function soundOneUp(): void {
 }
 export function soundStageClear(): void {
   void play("stageclear", S("stageclear"));
+}
+// Easter-egg progress-reset cue (double-tap the 🦈). SMB pipe-entering rip.
+export function soundSmbPipe(): void {
+  void play("smbpipe", S("smbpipe"));
 }

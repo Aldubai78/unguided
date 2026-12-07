@@ -116,11 +116,11 @@ export default function EnterWorkoutScreen() {
       // S6.3: egg 2 — a workout saved with "Pac-Man" in the weight advances 1→2.
       // (The log is already saved; the egg is a side effect, never blocks.)
       if (getProgress() === 1 && /pac-man/i.test(weight)) {
-        advance(1); // → 2/4
+        advance(1); // → 2/5
         setTimeout(() => {
           egg?.open({
             title: "🥚 EASTER EGG",
-            body: "2/4 unlocked! Enter a Pac-Man PR.",
+            body: "2/5 unlocked! Enter a Pac-Man PR.",
             emoji: "🥚",
             okText: "🥚 Nice",
             stage: 2,

@@ -6,6 +6,8 @@ the source of truth, the server is a backup.
 
 > **Status: ✅ SHIPPED (2026-11-17).** All 9 phases complete. Stella Scenario acceptance test passed.
 > **Waiting:** James for Apple App Store upload.
+>
+> **Building / bumping versions / shipping to The Storm?** Read **`RELEASE.md`** (this dir) — the single source of truth for the build, version files, the full release procedure, the real NAS path, and the pitfalls. Ship history + workflow: `shipped/release-log.md`.
 
 ---
 

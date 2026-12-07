@@ -220,11 +220,11 @@ export default function PRsScreen() {
     // S6.3: egg 3 — a PR with "Pac-Man" in the lift advances 2→3.
     // (The PR is already saved; the egg is a side effect, never blocks.)
     if (getProgress() === 2 && /pac-man/i.test(lift)) {
-      advance(2); // → 3/4
+      advance(2); // → 3/5
       setTimeout(() => {
         egg?.open({
           title: "🥚 EASTER EGG",
-          body: "3/4 unlocked! What's your 5-rep pac-max?",
+          body: "3/5 unlocked! What's your 5-rep pac-max?",
           emoji: "🥚",
           okText: "🥚 Nice",
           stage: 3,

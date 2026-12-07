@@ -32,18 +32,28 @@ arm64-only. Re-run with the `-PreactNativeArchitectures=arm64-v8a` flag.
 
 ## Deploy to The Storm (8001 download page)
 
-```bash
-# Copy to the static download dir
-cp android/app/build/outputs/apk/release/app-release.apk \
-   ~/.openclaw/workspace/projects/the-storm/static/app/unguided-android.apk
+> **Full release procedure + version files + pitfalls: see `../RELEASE.md`** (project root).
 
-# Verify
-ls -lh ~/.openclaw/workspace/projects/the-storm/static/app/unguided-android.apk
+The Storm static dir is on the **NAS** at `/volume1/Servers/the-storm/static/app/`
+(bind-mounted into the `storm` Docker container). **`scp`/`sftp` are broken there — use the `cat | ssh` pipe.**
+
+```bash
+NAS=HouseOfFrank@192.168.1.252
+DEST=/volume1/Servers/the-storm/static/app
+# back up the live APK first
+ssh -o BatchMode=yes $NAS "cp $DEST/unguided-android-latest.apk $DEST/unguided-android-latest.apk.bak-pre-$(date +%Y%m%d)"
+# pipe in the new APK (both the -latest and generic names)
+cat android/app/build/outputs/apk/release/app-release.apk | ssh -o BatchMode=yes $NAS "cat > $DEST/unguided-android-latest.apk"
+cat android/app/build/outputs/apk/release/app-release.apk | ssh -o BatchMode=yes $NAS "cat > $DEST/unguided-android.apk"
+# bump the live version file (must match the build's versionName)
+ssh -o BatchMode=yes $NAS "printf '1.0.5' > $DEST/androidversion.txt"
+# verify sha MATCHes the local build
+ssh -o BatchMode=yes $NAS "sha256sum $DEST/unguided-android-latest.apk $DEST/unguided-android.apk; cat $DEST/androidversion.txt"
 ```
 
 `the-storm/templates/welcome.html` already points at `/static/app/unguided-android.apk`
-(30 MB, arm64) — no HTML edit needed for rebuilds. The old 92 MB `unguided.apk` was
-removed from static/ and moved to `shipped/old_releases/`.
+(30 MB, arm64) — no HTML edit needed for rebuilds; it reads the version from `androidversion.txt`.
+The old 92 MB `unguided.apk` was removed from static/ and moved to `shipped/old_releases/`.
 
 ## Copy to shipped/
 

@@ -51,7 +51,7 @@ export default function AppHeader({ navigation, route }: NativeStackHeaderProps)
   const chamberActive = isHome; // 🚀 Chamber only tappable on the hub
   const pageTitleEntry = PAGE_TITLES[route.name as string];
   // S6.3: Easter egg counter. Replaces the page title in the centered slot
-  // while the player is mid-progression (0/4 through 3/4). Hidden at 4/4.
+  // while the player is mid-progression (0/5 through 4/5). Hidden at 5/5.
   const eggVisible = showEggIndicator();
   const eggCount = getProgress();
 
@@ -63,10 +63,15 @@ export default function AppHeader({ navigation, route }: NativeStackHeaderProps)
     sharkTaps.current.push(now);
     if (sharkTaps.current.length >= 2) {
       sharkTaps.current = [];
-      Alert.alert("🦈", "Easter egg progress reset.", [
-        { text: "OK", style: "cancel" },
-      ]);
+      // Reset on tap (same as before), confirm with the golden egg toast +
+      // the SMB pipe-entering cue — matches the other 🥚 easter-egg popups.
       resetEgg();
+      toast?.open({
+        title: "🥚 EASTER EGG",
+        body: "🦈 — Easter egg progress reset.",
+        okText: "🥚 Nice",
+        sound: "smbpipe",
+      });
     }
   }, []);
 
@@ -202,7 +207,7 @@ export default function AppHeader({ navigation, route }: NativeStackHeaderProps)
         <View style={styles.titleSlot}>
           {isHome && eggVisible ? (
             <Text {...oneLine} maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.eggCounter}>
-              🥚 {eggCount}/4
+              🥚 {eggCount}/5
             </Text>
           ) : pageTitleEntry ? (
             <Text {...oneLine} maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.pageTitle}>

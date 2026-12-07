@@ -314,9 +314,10 @@ export default function SnakeScreen({ navigation }: any) {
       const wasScore = s.score;
       togglePause(s);
       setTick((t) => t + 1);
-      // S6.3: easter-egg trigger — pause at score ≥ 30 (RX = egg 1, Scaled =
-      // just surfaces the counter with the "RX only" roast).
-      if (s.score >= 30) {
+      // S6.3: easter-egg trigger — pause at score = 30 (RX = egg 1, Scaled =
+      // just surfaces the counter with the "RX only" roast). Exact match, so it
+      // fires the moment the snake lands on 30, not on any later overshoot.
+      if (s.score === 30) {
         if (diff === "scaled" && !getScaledFlag()) {
           // Scaled-first roast: counter appears (0/4), nudge to RX.
           setScaledFlag();
@@ -329,7 +330,7 @@ export default function SnakeScreen({ navigation }: any) {
           // RX pause at 30 = the real egg 1 (works whether or not they did Scaled first).
           advance(0); // → 1/4
           bumpEgg();
-          showEggPopup("1/4 unlocked! Use Pac-Man as your workout weight.", "🥚");
+          showEggPopup("1/5 unlocked! Use Pac-Man as your workout weight.", "🥚");
         }
       }
     }
@@ -375,7 +376,7 @@ export default function SnakeScreen({ navigation }: any) {
 
   const s = engineRef.current;
   if (!s) return null;
-  // S6.3: PAC-MAN pill visibility — unlocked (progress ≥ 4) OR test mode.
+  // S6.3: PAC-MAN pill visibility — unlocked (progress ≥ 5) OR test mode.
   const pacManVisible = isUnlocked() || pacManTestMode();
   // Difficulty toggle: ONLY enabled when score === 0 (before game starts) or
   // state === "gameover" (after game is over). That's it. (Allen 10-29.)

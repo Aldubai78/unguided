@@ -10,7 +10,7 @@
 //   egg?.open({ title: "🥚 EASTER EGG", body: "1/4 unlocked!", okText: "🥚 Nice" });
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Modal, View, Text, TouchableOpacity, Animated, StyleSheet } from "react-native";
-import { soundOneUp, soundStageClear } from "../src/audio/sounds";
+import { soundOneUp, soundStageClear, soundSmbPipe } from "../src/audio/sounds";
 
 export interface EggToastHandle {
   open: (opts: {
@@ -22,6 +22,9 @@ export interface EggToastHandle {
     /** Easter-egg stage completed (1–4). Plays the stage cue on open:
      *  1–3 → 1up, 4 → stage clear. Omit for a silent modal. */
     stage?: number;
+    /** Custom cue to play on open instead of `stage`. Omit → silent (or use
+     *  `stage`). Set to "smbpipe" for the 🦈 egg-reset popup. */
+    sound?: "smbpipe";
   }) => void;
 }
 
@@ -43,8 +46,11 @@ export default function EggToast({ handle }: { handle: (h: EggToastHandle | null
     setOkText(opts.okText || "🥚 Nice");
     setColor(opts.color || "#ffd700");
     setVisible(true);
-    // Stage cue plays with the modal pop.
-    if (opts.stage != null) {
+    // Cue plays with the modal pop: explicit `sound` takes priority, else the
+    // `stage` 1-up / stage-clear cue, else silent.
+    if (opts.sound === "smbpipe") {
+      soundSmbPipe();
+    } else if (opts.stage != null) {
       if (opts.stage >= 4) soundStageClear();
       else soundOneUp();
     }
