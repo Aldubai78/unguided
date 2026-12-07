@@ -18,6 +18,15 @@
 // sign-out and app restarts. Keyed by username (case-insensitive).
 import SecureStore from "./secureStore";
 import { hashPasswordAsync, verifyPasswordAsync } from "./authLocal";
+
+// saveChain: serialize all saveCredential() calls so the async 210k-iter hash
+// never runs two at once. A plain `void saveCredential(...)` in reauth() would
+// let two quick reauths hash concurrently and let the OLDER one finish last and
+// overwrite the NEWER hash. Chaining them (each awaits the previous) makes
+// saves strictly FIFO — the newest call always writes last. The chain is a
+// module-level promise; it never rejects (saveCredential catches internally),
+// so a failure can't wedge the chain.
+let saveChain: Promise<unknown> = Promise.resolve();
 import type { User } from "./apiTypes";
 
 const CRED_KEY = "unguided.creds";
@@ -59,26 +68,35 @@ function norm(u: string): string {
  * Store (or refresh) a credential after a successful REGISTER (server-verified).
  * The password is hashed locally and never stored in plaintext.
  */
-export async function saveCredential(
+// Enqueue on the FIFO save chain (see saveChain above) and return the queued
+// promise. The 210k-iter PBKDF2 hash runs inside `run`, so saves that would
+// otherwise run concurrently (two quick reauths via `void saveCredential(...)`) are
+// serialized: the newest call always writes last and can't be clobbered by a
+// stale earlier hash. register() still `await`s this and gets the result.
+export function saveCredential(
   user: User,
   token: string,
   password: string,
 ): Promise<void> {
-  const key = norm(user.username);
-  if (!key) return;
-  const v = await readVault();
-  v[key] = {
-    username: user.username,
-    member_id: user.member_id ?? null,
-    display_name: user.display_name ?? user.username,
-    token,
-    // ASYNC + cooperative-yielded (210k-iter PBKDF2 must not freeze the JS
-    // thread — see src/pbkdf2.ts). saveCredential is already awaited, so this
-    // just runs alongside the UI instead of blocking it.
-    passHash: await hashPasswordAsync(password),
-    cached_at: new Date().toISOString(),
+  const run = async (): Promise<void> => {
+    const key = norm(user.username);
+    if (!key) return;
+    const v = await readVault();
+    v[key] = {
+      username: user.username,
+      member_id: user.member_id ?? null,
+      display_name: user.display_name ?? user.username,
+      token,
+      // ASYNC + cooperative-yielded (210k-iter PBKDF2 must not freeze the JS
+      // thread — see src/pbkdf2.ts). Runs in the background, never blocks UI.
+      passHash: await hashPasswordAsync(password),
+      cached_at: new Date().toISOString(),
+    };
+    await writeVault(v);
   };
-  await writeVault(v);
+  const p = saveChain.then(run, run); // run after the previous save, even if it rejected
+  saveChain = p.catch(() => {}); // a failure must not wedge later saves
+  return p;
 }
 
 /** Look up a cached credential by username. */
