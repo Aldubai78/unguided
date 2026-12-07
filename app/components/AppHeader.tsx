@@ -17,7 +17,7 @@ import { api } from "../src/api";
 import { getProgress, showEggIndicator, reset as resetEgg } from "../src/pacmanProgress";
 import FreakConfirm, { FreakConfirmHandle } from "./FreakConfirm";
 import EggToast, { EggToastHandle } from "./EggToast";
-import ChamberEntryOverlay, { ChamberEntryHandle } from "./ChamberEntryOverlay";
+import { chamberOverlay } from "../src/chamberOverlayHost";
 
 import { oneLine, CHROME_MAX_SCALE } from "../src/textFit";
 const HOME_ROUTE = "OpenGym";
@@ -43,7 +43,10 @@ export default function AppHeader({ navigation, route }: NativeStackHeaderProps)
   // of which route is active.
   const [freak, setFreak] = useState<FreakConfirmHandle | null>(null);
   const [toast, setToast] = useState<EggToastHandle | null>(null);
-  const [descent, setDescent] = useState<ChamberEntryHandle | null>(null);
+  // Descent overlay lives at the APP ROOT (App.tsx, after the navigator) so it
+  // can paint above every screen. We reach it on demand via the host — no local
+  // state/ref needed, and no <ChamberEntryOverlay> rendered here.
+  // (The overlay is only needed once signed in; if it's not mounted yet we bail.)
   const [chamberBusy, setChamberBusy] = useState(false);
   const [chamberPassword, setChamberPassword] = useState<string | null>(null);
   const name = user?.display_name || user?.username || "Member";
@@ -160,6 +163,8 @@ export default function AppHeader({ navigation, route }: NativeStackHeaderProps)
         }
       })();
       // 4) Play the descent overlay (pure animation, no network activity).
+      //    Read from the host: the overlay is mounted at the app root, not here.
+      const descent = chamberOverlay();
       if (!descent) return;
       const { ok } = await descent.open(reauthPromise);
       if (!ok) return; // reauth failed — overlay already showed the fail message
@@ -172,7 +177,7 @@ export default function AppHeader({ navigation, route }: NativeStackHeaderProps)
     } finally {
       setChamberBusy(false);
     }
-  }, [chamberBusy, freak, user, reauth, navigation, toast, descent, chamberPassword]);
+  }, [chamberBusy, freak, user, reauth, navigation, toast, chamberPassword]);
 
   return (
     <View style={styles.root}>
@@ -232,10 +237,11 @@ export default function AppHeader({ navigation, route }: NativeStackHeaderProps)
         </TouchableOpacity>
       </View>
 
-      {/* CoC Phase 2 entry-ritual modals (render above the current screen). */}
+      {/* CoC Phase 2 entry-ritual modals (render above the current screen).
+          NOTE: the Chamber descent overlay is NOT rendered here — it lives at the
+          app root (App.tsx) so it can paint above every screen incl. Chamber. */}
       <FreakConfirm handle={setFreak} />
       <EggToast handle={setToast} />
-      <ChamberEntryOverlay handle={setDescent} />
     </View>
   );
 }

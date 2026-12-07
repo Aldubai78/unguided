@@ -25,6 +25,8 @@ import TimerScreen from "./screens/TimerScreen";
 import CalculatorScreen from "./screens/CalculatorScreen";
 import PacManScreen from "./screens/PacManScreen";
 import AppHeader from "./components/AppHeader";
+import ChamberEntryOverlay from "./components/ChamberEntryOverlay";
+import { setChamberOverlay } from "./src/chamberOverlayHost";
 import ChamberLanding from "./screens/ChamberLanding";
 import ChamberChat from "./screens/ChamberChat";
 import { TimerProvider, useTimer } from "./src/TimerContext";
@@ -174,6 +176,12 @@ function Authed() {
       <View style={{ flex: 1, backgroundColor: "#111", paddingTop: insets.top, paddingBottom: insets.bottom }}>
         <View style={{ flex: 1 }}>{navigator}</View>
         <TimerFooter />
+        {/* Chamber descent overlay at the ROOT (after the navigator) so it paints
+            ABOVE every screen, including the Chamber route. A plain absolute
+            <View> can't hold up iOS's screen swap the way a native <Modal> does,
+            so the Chamber route paints underneath it and the overlay fades over.
+            AppHeader (on Home) reaches it via the chamberOverlayHost. */}
+        <ChamberEntryOverlay handle={setChamberOverlay} />
       </View>
     </KeyboardAvoidingView>
   );
