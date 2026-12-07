@@ -69,36 +69,32 @@ export default function EnterWorkoutScreen() {
   // S6.3: easter-egg popup handle (egg 2 — weight match).
   const [confirm, setConfirm] = useState<FreakConfirmHandle | null>(null);
   const [egg, setEgg] = useState<EggToastHandle | null>(null);
-  // Bug 1: flag set at save-time; the egg opens from the SavedModal's dismissed
-  // callback (NOT a 150ms timeout after open — two <Modal>s colliding blanked
-  // iOS). The callback resolves on onDismiss OR an 800ms fallback (iOS onDismiss
-  // can silently fail to fire on some RN/New-Arch versions) behind a run-once guard.
-  const [eggOnDismiss, setEggOnDismiss] = useState(false);
+  // Egg-FIRST order (2026-12-07): on a Pac-Man save the egg shows first, and the
+  // SavedModal opens from the egg's onDone (NOT the reverse — the egg now opens
+  // with NO other modal open, which is actually cleaner on iOS: only one native
+  // Modal is presented at a time). The SavedModal's OK is the ONLY thing that
+  // navigates (goBack). The old onDismissed→egg + pendingGoBack→goBack wiring is
+  // gone: only one path opens the egg and only one calls goBack, so nothing can
+  // double-fire or skip two screens.
   const eggDoneRef = useRef(false);
-  const eggTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Set when the OK button is tapped while an egg is queued. The navigation is
-  // deferred to the egg's onDone so the toast can present first on iOS (a
-  // goBack() before the egg's <Modal> presents would unmount this screen and
-  // the egg would be silent — the "egg silently completes" bug).
-  const pendingGoBackRef = useRef(false);
   const openEgg2 = useCallback(() => {
     if (eggDoneRef.current) return;
     eggDoneRef.current = true;
-    if (eggTimerRef.current) clearTimeout(eggTimerRef.current);
     egg?.open({
       title: "🥚 EASTER EGG",
       body: "2/5 unlocked! Enter a Pac-Man PR.",
       emoji: "🥚",
       okText: "🥚 Nice",
       stage: 2,
-      onDone: () => {
-        if (pendingGoBackRef.current) {
-          pendingGoBackRef.current = false;
-          navigation.goBack();
-        }
-      },
+      // onDone (run-once, onDismiss OR 800ms fallback inside EggToast): now that
+      // the egg is closed, show the "Workout entered" modal. Opening the SavedModal
+      // from onDone — not straight after the egg close — is what lets iOS present
+      // it (a second <Modal> presented while the egg's is still settling is a
+      // silent no-op; the onDismiss-or-fallback delay avoids that, same as before
+      // but in reverse).
+      onDone: () => setSaved(true),
     });
-  }, [egg, navigation]);
+  }, [egg]);
 
   const memberId = user?.member_id ?? null;
 
@@ -142,14 +138,16 @@ export default function EnterWorkoutScreen() {
       setWeight("");
       setNote("");
       setMsg(null);
-      setSaved(true);
-      // S6.3: egg 2 — a workout saved with "Pac-Man" in the weight advances 1→2.
-      // (The log is already saved; the egg is a side effect, never blocks.)
+      // Egg-first order (2026-12-07): on a Pac-Man save, show the EGG first and
+      // let its onDone open the SavedModal (do NOT open the SavedModal here). On
+      // a non-Pac-Man save, show the SavedModal directly. (The log is already
+      // saved; the egg is a side effect, never blocks.)
       if (getProgress() === 1 && /pac-man/i.test(weight)) {
         advance(1); // → 2/5
-        // Open the egg when the SavedModal has DISMISSED, not while it's still up.
-        eggDoneRef.current = false; // arm for the next dismiss
-        setEggOnDismiss(true);
+        eggDoneRef.current = false; // arm the run-once guard for this save
+        openEgg2(); // egg first; its onDone opens the SavedModal
+      } else {
+        setSaved(true);
       }
     } catch (e) {
       setMsg({ kind: "err", text: e instanceof Error ? e.message : "save failed" });
@@ -253,26 +251,13 @@ export default function EnterWorkoutScreen() {
         title="Saved locally"
         sub="Logged on this device"
         buttonLabel="Back to home"
+        // Egg-first order (2026-12-07): the SavedModal only ever opens AFTER the
+        // egg's onDone (or directly on a non-Pac-Man save). Its OK is the ONLY
+        // navigation — goBack once. No onDismissed→egg wiring remains (the egg
+        // already showed and closed before this modal opened).
         onOK={() => {
-          // If an egg is queued for this save, DON'T navigate yet: mark the
-          // pending goBack, let the SavedModal dismiss (firing onDismissed →
-          // egg opens), and the egg's onDone performs the actual goBack.
-          if (eggOnDismiss) {
-            pendingGoBackRef.current = true;
-            setSaved(false); // close the SavedModal without navigating
-          } else {
-            navigation.goBack();
-          }
-        }}
-        onDismissed={() => {
-          // iOS fires this from <Modal onDismiss> (after fade-out); Android from
-          // the close path. If the egg was queued for this dismiss, open it now.
-          // SavedModal also runs an 800ms fallback, so a missed onDismiss can't
-          // strand the egg (and the run-once guard in openEgg2 makes this idempotent).
-          if (eggOnDismiss) {
-            setEggOnDismiss(false);
-            openEgg2();
-          }
+          setSaved(false);
+          navigation.goBack();
         }}
       />
       <FreakConfirm handle={setConfirm} />

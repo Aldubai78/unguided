@@ -95,10 +95,13 @@ export default function PRsScreen() {
   const [confirm, setConfirm] = useState<FreakConfirmHandle | null>(null);
   // S6.3: easter-egg popup handle (egg 3 — PR lift match).
   const [egg, setEgg] = useState<EggToastHandle | null>(null);
-  // Bug 1: egg opens from the SavedModal's dismissed callback (NOT a 150ms
-  // timeout after open — two <Modal>s colliding blanked iOS). Run-once guard so
-  // the onDismiss + 800ms fallback can't double-fire it.
-  const [eggOnDismiss, setEggOnDismiss] = useState(false);
+  // Egg-FIRST order (2026-12-07): on a Pac-Man PR save the egg shows first, and
+  // the SavedModal opens from the egg's onDone (not the reverse). PRsScreen is a
+  // full SCREEN (route), not a <Modal>, so the egg can open fine — and only one
+  // native Modal is presented at a time (egg, then SavedModal), which is
+  // cleaner on iOS. The old onDismissed→egg wiring is gone: only the egg's
+  // onDone opens the SavedModal, and the SavedModal's OK just dismisses (stays
+  // on the PR screen, no navigation).
   const eggDoneRef = useRef(false);
   const openEgg3 = useCallback(() => {
     if (eggDoneRef.current) return;
@@ -109,6 +112,11 @@ export default function PRsScreen() {
       emoji: "🥚",
       okText: "🥚 Nice",
       stage: 3,
+      // onDone (run-once, onDismiss OR 800ms fallback inside EggToast): now that
+      // the egg is closed, show the "Saved locally" modal. Opening it from onDone
+      // (not straight after the egg close) lets iOS present it — a second <Modal>
+      // presented while the egg's is still settling is a silent no-op.
+      onDone: () => setSaved(true),
     });
   }, [egg]);
   // Import CSV: ONE FreakConfirm, TWO gates. Tap 1 arms -> shows the ROAST (the
@@ -229,19 +237,21 @@ export default function PRsScreen() {
     // Second line of the modal sub: which PR was logged + its new best.
     setSavedSub(`${lift} · best ${bestStr}${clampNote}`);
     setFormMsg(null);
-    setSaved(true);
     setLiftText("");
     setValText("");
     refresh();
-    // S6.3: egg 3 — a PR with "Pac-Man" in the lift advances 2→3.
-    // (The PR is already saved; the egg is a side effect, never blocks.)
+    // S6.3: egg 3 — a PR with "Pac-Man" in the lift advances 2→3. Egg-FIRST order
+    // (2026-12-07): show the egg now; its onDone opens the SavedModal. On a
+    // non-Pac-Man PR save, show the SavedModal directly. (The PR is already
+    // saved; the egg is a side effect, never blocks.)
     if (getProgress() === 2 && /pac-man/i.test(lift)) {
       advance(2); // → 3/5
-      // Open the egg when the SavedModal has DISMISSED, not while it's still up.
-      eggDoneRef.current = false; // arm for the next dismiss
-      setEggOnDismiss(true);
+      eggDoneRef.current = false; // arm the run-once guard for this save
+      openEgg3(); // egg first; its onDone opens the SavedModal
+    } else {
+      setSaved(true);
     }
-  }, [liftText, valText, dateDay, dateMonth, dateYear, prs, memberId, refresh]);
+  }, [liftText, valText, dateDay, dateMonth, dateYear, prs, memberId, refresh, openEgg3]);
 
   // Close the "✓ recorded" modal — stays on the PR screen (no navigation).
   const dismissSaved = useCallback(() => {
@@ -515,21 +525,15 @@ export default function PRsScreen() {
       <FreakConfirm handle={setImportConfirm} />
       <EggToast handle={setEgg} />
 
-      {/* Success beat — stays on the PR screen. OK just dismisses (no nav). */}
+      {/* Success beat — stays on the PR screen. OK just dismisses (no nav).
+          Egg-first order (2026-12-07): this modal opens from the egg's onDone
+          (or directly on a non-Pac-Man save); no onDismissed→egg wiring remains. */}
       <SavedModal
         visible={saved}
         title="Saved locally"
         sub={`Logged on this device${savedSub ? "\n" + savedSub : ""}`}
         buttonLabel="OK"
         onOK={dismissSaved}
-        onDismissed={() => {
-          // iOS: from <Modal onDismiss> (+800ms fallback); Android: from the
-          // close path. If the egg was queued for this dismiss, open it now.
-          if (eggOnDismiss) {
-            setEggOnDismiss(false);
-            openEgg3();
-          }
-        }}
       />
     </ScrollView>
   );
