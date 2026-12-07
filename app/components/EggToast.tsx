@@ -9,7 +9,7 @@
 //   <EggToast handle={setEgg} />
 //   egg?.open({ title: "🥚 EASTER EGG", body: "1/4 unlocked!", okText: "🥚 Nice" });
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Modal, View, Text, TouchableOpacity, Animated, StyleSheet } from "react-native";
+import { Modal, View, Text, TouchableOpacity, Animated, StyleSheet, Platform } from "react-native";
 import { soundOneUp, soundStageClear, soundSmbPipe } from "../src/audio/sounds";
 
 export interface EggToastHandle {
@@ -59,31 +59,40 @@ export default function EggToast({
   const scale = useRef(new Animated.Value(0.8)).current;
   const opacity = useRef(new Animated.Value(0)).current;
 
-  // Latest onDone, kept in a ref so dismiss() (stable) can call it without
+  // Latest onDone, kept in a ref so close() (stable) can call it without
   // depending on it — avoids a stale-closure re-render loop.
-  const onDoneRef = useRef<(() => void) | null>(null);
+  const doneRef = useRef<(() => void) | null>(null);
   // Run-once guard + fallback timer. onDone MUST fire exactly once no matter
   // how the egg closes (button tap, outside-tap, Android back, iOS
-  // <Modal onDismiss>) — callers may defer navigation to it, so a missed
-  // onDone = stuck screen. The 800ms fallback covers the case where none of
-  // the close paths fire (iOS <Modal onDismiss> can silently fail), mirroring
-  // SavedModal's own fallback. Cleared if the egg is reopened.
-  const doneFiredRef = useRef(false);
+  // <Modal onDismiss>) — callers may defer a follow-up action (e.g. opening the
+  // SavedModal) to it, so a missed onDone = that action never happens. The 800ms
+  // fallback covers the case where none of the close paths fire (iOS <Modal
+  // onDismiss> can silently fail), mirroring SavedModal's own fallback.
+  //
+  // ⚠️ 2026-12-07 fix: the fallback is armed at CLOSE (in close()), never at
+  // open(). It used to start when the egg opened, so onDone (→ setSaved(true))
+  // fired ~800ms after the egg APPEARED — while the egg's <Modal> was still on
+  // screen — and iOS silently refused to present the follow-up modal over it
+  // (the "Workout entered" / "PR recorded" popup never showing on eggs 2 & 3).
+  // Starting it at close means it only exists once the egg has begun to close,
+  // so it can never fire early, and it's a true safety net for a missed
+  // onDismiss rather than a "time elapsed = done" trigger.
+  const doneFiredRef = useRef(true);
   const doneFallbackRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const clearDoneFallback = () => {
+  const clearDoneFallback = useCallback(() => {
     if (doneFallbackRef.current) {
       clearTimeout(doneFallbackRef.current);
       doneFallbackRef.current = null;
     }
-  };
+  }, []);
   const fireDone = useCallback(() => {
     if (doneFiredRef.current) return; // run-once
     doneFiredRef.current = true;
     clearDoneFallback();
-    const done = onDoneRef.current;
-    onDoneRef.current = null;
+    const done = doneRef.current;
+    doneRef.current = null;
     if (done) done();
-  }, []);
+  }, [clearDoneFallback]);
 
   const open = useCallback((opts: Parameters<EggToastHandle["open"]>[0]) => {
     setTitle(opts.title || "🥚 EASTER EGG");
@@ -91,15 +100,14 @@ export default function EggToast({
     setEmoji(opts.emoji || "🥚");
     setOkText(opts.okText || "🥚 Nice");
     setColor(opts.color || "#ffd700");
-    onDoneRef.current = opts.onDone ?? null;
+    doneRef.current = opts.onDone ?? null;
     doneFiredRef.current = false;
-    clearDoneFallback();
+    clearDoneFallback(); // never inherit a stale fallback from a prior open
     setVisible(true);
-    // 800ms run-once fallback: if no close path fires onDone (iOS <Modal
-    // onDismiss> can fail), still complete the deferred action.
-    if (opts.onDone) {
-      doneFallbackRef.current = setTimeout(fireDone, 800);
-    }
+    // ⚠️ No onDone fallback timer here (2026-12-07). It used to be armed at open
+    // (800ms) and fired before the user could close the egg, so the follow-up
+    // modal was presented over a still-open <Modal> — a silent no-op on iOS.
+    // The fallback now starts at close (see close() below).
     // Cue plays with the modal pop: explicit `sound` takes priority, else the
     // `stage` cue, else silent. Stages 1–4 play the coin/1-up cue; only the
     // final stage (5, World Wide Table) plays the easter-egg-complete cue.
@@ -121,17 +129,37 @@ export default function EggToast({
     ]).start();
   }, [scale, opacity]);
 
-  const dismiss = useCallback(() => {
+  // Every close path (button tap, outside-tap, Android back / onRequestClose)
+  // funnels through here. The 800ms onDone fallback is armed HERE (at close),
+  // never at open, so it can't fire while the egg is still on screen. On iOS we
+  // also arm it as a safety net in case <Modal onDismiss> silently fails to
+  // fire (a known RN / New-Arch issue); onDismiss={fireDone} clears it when it
+  // does fire. On Android there's no onDismiss, so we complete immediately.
+  const close = useCallback(() => {
     Animated.parallel([
       Animated.timing(scale, { toValue: 0.85, duration: 120, useNativeDriver: true }),
       Animated.timing(opacity, { toValue: 0, duration: 120, useNativeDriver: true }),
     ]).start(() => {
       setVisible(false);
-      // Run-once complete the deferred action (e.g. deferred navigation) once
-      // the egg is gone. Runs after the fade so the user saw the toast.
+      // Egg is gone. Complete the deferred action (run-once) — after the fade
+      // so the user saw the toast.
       fireDone();
     });
   }, [scale, opacity, fireDone]);
+
+  // The real close trigger for the modal: hide it, then (iOS) arm the 800ms
+  // fallback in case onDismiss never fires. fireDone is idempotent, so if
+  // onDismiss does fire first (onDismiss={fireDone}), the fallback becomes a
+  // no-op. Android: no onDismiss, so onDismiss never fires and the fallback
+  // MUST fire the deferred action — we still arm it (harmless: if the modal
+  // somehow reports dismissal we double-fire, but run-once guards that).
+  const onModalDismiss = useCallback(() => {
+    setVisible(false);
+    if (doneRef.current) {
+      clearDoneFallback();
+      doneFallbackRef.current = setTimeout(fireDone, 800); // started at CLOSE
+    }
+  }, [fireDone, clearDoneFallback]);
 
   const ref = useMemo<EggToastHandle>(() => ({ open }), [open]);
   useEffect(() => {
@@ -141,7 +169,7 @@ export default function EggToast({
       // Don't fire a stale fallback after the egg unmounts.
       clearDoneFallback();
     };
-  }, [handle, ref]);
+  }, [handle, ref, clearDoneFallback]);
 
   // The card content (shared by the <Modal> and inline wrappers).
   const cardInner = (
@@ -149,7 +177,7 @@ export default function EggToast({
       <Text style={styles.emoji}>{emoji}</Text>
       <Text style={[styles.title, { color }]}>{" "}{title}</Text>
       <Text style={styles.body}>{body}</Text>
-      <TouchableOpacity style={[styles.btn, { backgroundColor: color }]} onPress={dismiss} testID="egg-toast-ok">
+      <TouchableOpacity style={[styles.btn, { backgroundColor: color }]} onPress={close} testID="egg-toast-ok">
         <Text style={styles.btnText}>{okText}</Text>
       </TouchableOpacity>
     </Animated.View>
@@ -173,8 +201,12 @@ export default function EggToast({
       transparent
       animationType="none"
       statusBarTranslucent
-      onRequestClose={fireDone}
-      onDismiss={fireDone}
+      // Android back button / hardware close: go through close() so the
+      // fallback is armed at close (not open). fireDone is idempotent.
+      onRequestClose={close}
+      // iOS: after the fade-out finishes, fire onDone (run-once) AND arm the
+      // 800ms fallback in case onDismiss silently fails (New-Arch RN issue).
+      onDismiss={onModalDismiss}
     >
       {card}
     </Modal>
