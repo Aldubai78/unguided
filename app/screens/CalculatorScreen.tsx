@@ -46,7 +46,7 @@ export default function CalculatorScreen() {
       setTimeout(() => {
         egg?.open({
           title: "🥚 EASTER EGG",
-          body: `4/5 — Your 5-rep pac-max is ${w} kg. Where does your TOP score rank? 🥚`,
+          body: "4/5 — Where does your snake TOP score rank on the World Wide Table? 🥚",
           emoji: "🟡",
           okText: "🟡 Let's go",
           color: "#ffe600",

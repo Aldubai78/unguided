@@ -47,11 +47,12 @@ export default function EggToast({ handle }: { handle: (h: EggToastHandle | null
     setColor(opts.color || "#ffd700");
     setVisible(true);
     // Cue plays with the modal pop: explicit `sound` takes priority, else the
-    // `stage` 1-up / stage-clear cue, else silent.
+    // `stage` cue, else silent. Stages 1–4 play the coin/1-up cue; only the
+    // final stage (5, World Wide Table) plays the easter-egg-complete cue.
     if (opts.sound === "smbpipe") {
       soundSmbPipe();
     } else if (opts.stage != null) {
-      if (opts.stage >= 4) soundStageClear();
+      if (opts.stage >= 5) soundStageClear();
       else soundOneUp();
     }
     // Pop-in: scale 0.8→1.05→1.0 with fade.

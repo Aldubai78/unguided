@@ -56,6 +56,9 @@ export default function AppHeader({ navigation, route }: NativeStackHeaderProps)
   const eggCount = getProgress();
 
   // S6.3: 2 taps within 2s on the shark resets the egg progress (dev/debug).
+  // `toast` is in the dep array so the handler re-binds once <EggToast> mounts
+  // and calls setToast(ref); an empty [] would capture toast=null and the
+  // golden reset toast + SMB pipe cue would silently no-op (reset still runs).
   const sharkTaps = useRef<number[]>([]);
   const onSharkTap = useCallback(() => {
     const now = Date.now();
@@ -73,7 +76,7 @@ export default function AppHeader({ navigation, route }: NativeStackHeaderProps)
         sound: "smbpipe",
       });
     }
-  }, []);
+  }, [toast]);
 
   const onName = () => {
     // Tap the name to open Profile (keeps the Back up / Restore access).
