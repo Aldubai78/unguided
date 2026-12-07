@@ -182,11 +182,25 @@ const ChamberEntryOverlayInner = forwardRef<ChamberEntryHandle, Props>(
         resolverRef.current?.({ ok: false });
         return;
       }
-      setVisible(false);
-      resolverRef.current?.({ ok });
+      // Resolve FIRST while the (opaque) overlay is still covering the screen.
+      // AppHeader then navigates to Chamber, which mounts *under* the overlay.
+      // We hide the overlay only after a short delay, so the fade-out reveals
+      // the Chamber lobby directly — no flash of the Home screen underneath
+      // (the old order hid the overlay before the navigate, so Home was
+      // visible for a frame during the 200ms native fade-out).
+      const resolve = resolverRef.current;
       resolverRef.current = null;
       sequenceStarted.current = false;
       pendingPromise.current = null;
+      resolve?.({ ok });
+      if (ok) {
+        setTimeout(() => {
+          if (!cancelled.current) setVisible(false);
+        }, 250);
+      } else {
+        // Fail path returns to Home; hide immediately (no Chamber to reveal).
+        setVisible(false);
+      }
     }, [playMessage]);
 
     // open() — stores the promise, shows the Modal, returns the awaitable.

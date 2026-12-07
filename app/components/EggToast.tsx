@@ -25,6 +25,11 @@ export interface EggToastHandle {
     /** Custom cue to play on open instead of `stage`. Omit → silent (or use
      *  `stage`). Set to "smbpipe" for the 🦈 egg-reset popup. */
     sound?: "smbpipe";
+    /** Called when the egg modal is dismissed (after the fade-out). Use this to
+     *  complete an action deferred until the egg is done — e.g. navigating away
+     *  only AFTER the egg shows, so iOS can present it (a goBack() before the
+     *  egg's <Modal> presents would unmount the screen → silent egg). */
+    onDone?: () => void;
   }) => void;
 }
 
@@ -54,12 +59,17 @@ export default function EggToast({
   const scale = useRef(new Animated.Value(0.8)).current;
   const opacity = useRef(new Animated.Value(0)).current;
 
+  // Latest onDone, kept in a ref so dismiss() (stable) can call it without
+  // depending on it — avoids a stale-closure re-render loop.
+  const onDoneRef = useRef<(() => void) | null>(null);
+
   const open = useCallback((opts: Parameters<EggToastHandle["open"]>[0]) => {
     setTitle(opts.title || "🥚 EASTER EGG");
     setBody(opts.body || "");
     setEmoji(opts.emoji || "🥚");
     setOkText(opts.okText || "🥚 Nice");
     setColor(opts.color || "#ffd700");
+    onDoneRef.current = opts.onDone ?? null;
     setVisible(true);
     // Cue plays with the modal pop: explicit `sound` takes priority, else the
     // `stage` cue, else silent. Stages 1–4 play the coin/1-up cue; only the
@@ -86,7 +96,14 @@ export default function EggToast({
     Animated.parallel([
       Animated.timing(scale, { toValue: 0.85, duration: 120, useNativeDriver: true }),
       Animated.timing(opacity, { toValue: 0, duration: 120, useNativeDriver: true }),
-    ]).start(() => setVisible(false));
+    ]).start(() => {
+      setVisible(false);
+      // Complete any deferred action (e.g. deferred navigation) once the egg is
+      // gone. Runs after the fade so the user saw the toast.
+      const done = onDoneRef.current;
+      onDoneRef.current = null;
+      if (done) done();
+    });
   }, [scale, opacity]);
 
   const ref = useMemo<EggToastHandle>(() => ({ open }), [open]);

@@ -76,6 +76,11 @@ export default function EnterWorkoutScreen() {
   const [eggOnDismiss, setEggOnDismiss] = useState(false);
   const eggDoneRef = useRef(false);
   const eggTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Set when the OK button is tapped while an egg is queued. The navigation is
+  // deferred to the egg's onDone so the toast can present first on iOS (a
+  // goBack() before the egg's <Modal> presents would unmount this screen and
+  // the egg would be silent — the "egg silently completes" bug).
+  const pendingGoBackRef = useRef(false);
   const openEgg2 = useCallback(() => {
     if (eggDoneRef.current) return;
     eggDoneRef.current = true;
@@ -86,8 +91,14 @@ export default function EnterWorkoutScreen() {
       emoji: "🥚",
       okText: "🥚 Nice",
       stage: 2,
+      onDone: () => {
+        if (pendingGoBackRef.current) {
+          pendingGoBackRef.current = false;
+          navigation.goBack();
+        }
+      },
     });
-  }, [egg]);
+  }, [egg, navigation]);
 
   const memberId = user?.member_id ?? null;
 
@@ -242,7 +253,17 @@ export default function EnterWorkoutScreen() {
         title="Saved locally"
         sub="Logged on this device"
         buttonLabel="Back to home"
-        onOK={() => navigation.goBack()}
+        onOK={() => {
+          // If an egg is queued for this save, DON'T navigate yet: mark the
+          // pending goBack, let the SavedModal dismiss (firing onDismissed →
+          // egg opens), and the egg's onDone performs the actual goBack.
+          if (eggOnDismiss) {
+            pendingGoBackRef.current = true;
+            setSaved(false); // close the SavedModal without navigating
+          } else {
+            navigation.goBack();
+          }
+        }}
         onDismissed={() => {
           // iOS fires this from <Modal onDismiss> (after fade-out); Android from
           // the close path. If the egg was queued for this dismiss, open it now.
