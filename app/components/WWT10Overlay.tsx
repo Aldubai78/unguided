@@ -296,10 +296,13 @@ export default function WWT10Overlay({ score, diff, board = "snake", label = "WW
             When confirmOpen, modalBack goes transparent so only FreakConfirm
             dims — no stacked dim layers. */}
         <FreakConfirm handle={setConfirm} inline />
+        {/* S6.3: egg 5 unlock toast — rendered INLINE inside the leaderboard
+            Modal (direct child, full-screen) so it shows over the re-rendered
+            board after a sync. It MUST be inline: a sibling <Modal> is a second
+            native modal that iOS refuses to present over the open leaderboard
+            (silent no-op → egg 5 never appeared on iOS). */}
+        <EggToast handle={setEgg} inline />
       </Modal>
-      {/* S6.3: egg 5 unlock toast — renders at overlay level (not in the
-          Modal), so it shows over the re-rendered board after a sync. */}
-      <EggToast handle={setEgg} />
     </>
   );
 }

@@ -95,6 +95,22 @@ export default function PRsScreen() {
   const [confirm, setConfirm] = useState<FreakConfirmHandle | null>(null);
   // S6.3: easter-egg popup handle (egg 3 — PR lift match).
   const [egg, setEgg] = useState<EggToastHandle | null>(null);
+  // Bug 1: egg opens from the SavedModal's dismissed callback (NOT a 150ms
+  // timeout after open — two <Modal>s colliding blanked iOS). Run-once guard so
+  // the onDismiss + 800ms fallback can't double-fire it.
+  const [eggOnDismiss, setEggOnDismiss] = useState(false);
+  const eggDoneRef = useRef(false);
+  const openEgg3 = useCallback(() => {
+    if (eggDoneRef.current) return;
+    eggDoneRef.current = true;
+    egg?.open({
+      title: "🥚 EASTER EGG",
+      body: "3/5 unlocked! What's your 5-rep pac-max?",
+      emoji: "🥚",
+      okText: "🥚 Nice",
+      stage: 3,
+    });
+  }, [egg]);
   // Import CSV: ONE FreakConfirm, TWO gates. Tap 1 arms -> shows the ROAST (the
   // info from gate 1 stays on screen); tap 2 -> fires. Snapshot captured here.
   const [importConfirm, setImportConfirm] = useState<FreakConfirmHandle | null>(null);
@@ -221,15 +237,9 @@ export default function PRsScreen() {
     // (The PR is already saved; the egg is a side effect, never blocks.)
     if (getProgress() === 2 && /pac-man/i.test(lift)) {
       advance(2); // → 3/5
-      setTimeout(() => {
-        egg?.open({
-          title: "🥚 EASTER EGG",
-          body: "3/5 unlocked! What's your 5-rep pac-max?",
-          emoji: "🥚",
-          okText: "🥚 Nice",
-          stage: 3,
-        });
-      }, 150);
+      // Open the egg when the SavedModal has DISMISSED, not while it's still up.
+      eggDoneRef.current = false; // arm for the next dismiss
+      setEggOnDismiss(true);
     }
   }, [liftText, valText, dateDay, dateMonth, dateYear, prs, memberId, refresh]);
 
@@ -512,6 +522,14 @@ export default function PRsScreen() {
         sub={`Logged on this device${savedSub ? "\n" + savedSub : ""}`}
         buttonLabel="OK"
         onOK={dismissSaved}
+        onDismissed={() => {
+          // iOS: from <Modal onDismiss> (+800ms fallback); Android: from the
+          // close path. If the egg was queued for this dismiss, open it now.
+          if (eggOnDismiss) {
+            setEggOnDismiss(false);
+            openEgg3();
+          }
+        }}
       />
     </ScrollView>
   );

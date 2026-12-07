@@ -162,6 +162,9 @@ export default function FreakConfirm({
   const open = useCallback(
     (opts: FreakConfirmOpts) =>
       new Promise<FreakConfirmResult>((resolve) => {
+        settleGuard.current = false; // re-arm for this open
+        clearSettleTimer();            // kill any stale fallback from a fast close
+        finishRef.current = null;
         setTitle(opts.title || pick(FREAK_LINES));
         setBody(opts.body || "");
         setEmoji(opts.emoji || pick(FREAK_EMOJI));
@@ -183,25 +186,56 @@ export default function FreakConfirm({
     [runShake]
   );
 
+  // Run-once guard for the open() promise: on iOS we resolve from BOTH the
+  // onDismiss path and a 800ms fallback timer (iOS onDismiss can silently fail
+  // to fire on some RN / New-Arch versions — without the fallback the promise
+  // hangs forever: chamber never opens, leaderboard stuck on SYNCING). Whichever
+  // fires first wins; the guard makes the second a no-op. Inline mode has no
+  // <Modal> at all, so it resolves immediately (no onDismiss, no fallback needed).
+  const settleGuard = useRef(false);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The run-once finish() for the current open(), kept in a ref so the
+  // <Modal onDismiss> can call it when the close animation completes (iOS).
+  const finishRef = useRef<(() => void) | null>(null);
+  // Clear any pending fallback timer. Called on open, on finish, on unmount —
+  // so a stale timer from a fast close→reopen within 800ms can never resolve
+  // the NEW prompt with the OLD result.
+  const clearSettleTimer = useCallback(() => {
+    if (settleTimer.current) { clearTimeout(settleTimer.current); settleTimer.current = null; }
+  }, []);
+
   const settle = useCallback((v: FreakConfirmResult) => {
     setVisible(false);
     setArmed(false);
     setPwValue("");
     const r = resolver.current;
     resolver.current = null;
-    // On iOS, a new native screen (document picker, share sheet, etc.) cannot
-    // be presented while a Modal's close animation is still playing. iOS will
-    // silently refuse the presentation, leaving the native picker lock stuck —
-    // every subsequent getDocumentAsync() call then fails with "Different
-    // document picking in progress" until the app is reloaded. Delay the
-    // resolution so the caller's .then() (which often opens a picker) fires
-    // after the close animation finishes. 500ms matches the fade-out duration.
-    if (Platform.OS === "ios") {
-      setTimeout(() => r?.(v), 500);
+    if (!r) return;
+    const finish = () => {
+      if (settleGuard.current) return; // run-once
+      settleGuard.current = true;
+      clearSettleTimer();
+      finishRef.current = null;
+      r(v);
+    };
+    finishRef.current = finish; // wire to <Modal onDismiss>
+    if (Platform.OS === "ios" && !inline) {
+      // iOS: a new native screen (document picker, share sheet) cannot be
+      // presented while a Modal's close animation is still playing — iOS
+      // silently refuses it, leaving the native picker lock stuck ("Different
+      // document picking in progress") until reload. Resolve AFTER the close
+      // animation. onDismiss (wired in the <Modal> below) fires it when the
+      // animation actually completes; the 800ms timer is the fallback if
+      // onDismiss never fires. 800ms > the 500ms fade so we never cut it short.
+      settleGuard.current = false;
+      clearSettleTimer();
+      settleTimer.current = setTimeout(finish, 800);
     } else {
-      r?.(v);
+      // Android (no onDismiss) and inline mode: resolve immediately.
+      settleGuard.current = false;
+      finish();
     }
-  }, []);
+  }, [inline, clearSettleTimer]);
 
   const onOk = useCallback(() => {
     if (singleTap) {
@@ -234,6 +268,9 @@ export default function FreakConfirm({
     handle(ref);
     return () => handle(null);
   }, [handle, ref]);
+  // Clear the fallback timer on unmount so it can't fire after the component is
+  // gone (and resolve a stale prompt / crash on a null resolver).
+  useEffect(() => () => { clearSettleTimer(); }, [clearSettleTimer]);
 
   const cardContent = (
         <View
@@ -357,6 +394,7 @@ export default function FreakConfirm({
       transparent
       animationType="fade"
       statusBarTranslucent
+      onDismiss={() => finishRef.current?.()}
     >
       {/* Modal is a separate Android window — needs its own KAV.
           Parent KAV in App.tsx doesn't reach into Modal. */}

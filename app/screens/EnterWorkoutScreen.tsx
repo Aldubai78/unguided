@@ -16,7 +16,7 @@
 //        log appears in Last-10 immediately. The server is only touched by the
 //        explicit Backup (api.sync) / Restore (api.pull) actions on the Profile
 //        page — never by a workout save.
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useCallback } from "react";
 import {
   View,
   Text,
@@ -69,6 +69,25 @@ export default function EnterWorkoutScreen() {
   // S6.3: easter-egg popup handle (egg 2 — weight match).
   const [confirm, setConfirm] = useState<FreakConfirmHandle | null>(null);
   const [egg, setEgg] = useState<EggToastHandle | null>(null);
+  // Bug 1: flag set at save-time; the egg opens from the SavedModal's dismissed
+  // callback (NOT a 150ms timeout after open — two <Modal>s colliding blanked
+  // iOS). The callback resolves on onDismiss OR an 800ms fallback (iOS onDismiss
+  // can silently fail to fire on some RN/New-Arch versions) behind a run-once guard.
+  const [eggOnDismiss, setEggOnDismiss] = useState(false);
+  const eggDoneRef = useRef(false);
+  const eggTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openEgg2 = useCallback(() => {
+    if (eggDoneRef.current) return;
+    eggDoneRef.current = true;
+    if (eggTimerRef.current) clearTimeout(eggTimerRef.current);
+    egg?.open({
+      title: "🥚 EASTER EGG",
+      body: "2/5 unlocked! Enter a Pac-Man PR.",
+      emoji: "🥚",
+      okText: "🥚 Nice",
+      stage: 2,
+    });
+  }, [egg]);
 
   const memberId = user?.member_id ?? null;
 
@@ -117,15 +136,9 @@ export default function EnterWorkoutScreen() {
       // (The log is already saved; the egg is a side effect, never blocks.)
       if (getProgress() === 1 && /pac-man/i.test(weight)) {
         advance(1); // → 2/5
-        setTimeout(() => {
-          egg?.open({
-            title: "🥚 EASTER EGG",
-            body: "2/5 unlocked! Enter a Pac-Man PR.",
-            emoji: "🥚",
-            okText: "🥚 Nice",
-            stage: 2,
-          });
-        }, 150);
+        // Open the egg when the SavedModal has DISMISSED, not while it's still up.
+        eggDoneRef.current = false; // arm for the next dismiss
+        setEggOnDismiss(true);
       }
     } catch (e) {
       setMsg({ kind: "err", text: e instanceof Error ? e.message : "save failed" });
@@ -230,6 +243,16 @@ export default function EnterWorkoutScreen() {
         sub="Logged on this device"
         buttonLabel="Back to home"
         onOK={() => navigation.goBack()}
+        onDismissed={() => {
+          // iOS fires this from <Modal onDismiss> (after fade-out); Android from
+          // the close path. If the egg was queued for this dismiss, open it now.
+          // SavedModal also runs an 800ms fallback, so a missed onDismiss can't
+          // strand the egg (and the run-once guard in openEgg2 makes this idempotent).
+          if (eggOnDismiss) {
+            setEggOnDismiss(false);
+            openEgg2();
+          }
+        }}
       />
       <FreakConfirm handle={setConfirm} />
       <EggToast handle={setEgg} />

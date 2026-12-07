@@ -28,7 +28,22 @@ export interface EggToastHandle {
   }) => void;
 }
 
-export default function EggToast({ handle }: { handle: (h: EggToastHandle | null) => void }) {
+export default function EggToast({
+  handle,
+  inline = false,
+}: {
+  handle: (h: EggToastHandle | null) => void;
+  /**
+   * inline=true: render as an absolutely-positioned View overlay instead of a
+   * <Modal>. Use this when the egg must be shown WHILE another <Modal> is
+   * already open (e.g. the WWT10 leaderboard modal) — iOS refuses to present a
+   * second native Modal over an open one (silent no-op, which is why egg 5
+   * never appeared on iOS). The overlay must be rendered INSIDE the parent
+   * modal's content tree so it's a child View, not a sibling Modal. Matches the
+   * FreakConfirm inline pattern.
+   */
+  inline?: boolean;
+}) {
   const [visible, setVisible] = useState(false);
   const [title, setTitle] = useState("🥚 EASTER EGG");
   const [body, setBody] = useState("");
@@ -80,24 +95,43 @@ export default function EggToast({ handle }: { handle: (h: EggToastHandle | null
     return () => handle(null);
   }, [handle, ref]);
 
+  // The card content (shared by the <Modal> and inline wrappers).
+  const cardInner = (
+    <Animated.View style={[styles.card, { transform: [{ scale }], opacity, borderColor: color }]}>
+      <Text style={styles.emoji}>{emoji}</Text>
+      <Text style={[styles.title, { color }]}>{" "}{title}</Text>
+      <Text style={styles.body}>{body}</Text>
+      <TouchableOpacity style={[styles.btn, { backgroundColor: color }]} onPress={dismiss} testID="egg-toast-ok">
+        <Text style={styles.btnText}>{okText}</Text>
+      </TouchableOpacity>
+    </Animated.View>
+  );
+  const card = <View style={styles.overlay}>{cardInner}</View>;
+
+  if (inline) {
+    // Inline overlay: no <Modal> wrapper. Rendered as a direct child of the
+    // parent modal. MUST be absoluteFill (all four edges 0) — a flex:1 here
+    // would shrink to a content-sized wrapper (the "four dots" bug). The card
+    // uses width:100% + maxWidth, which is correct under an absoluteFill parent.
+    // box-none: the egg is a toast — it must NOT block the leaderboard / CLOSE
+    // taps underneath while it's showing. Returns null when not visible.
+    if (!visible) return null;
+    return <View style={styles.overlayInline} pointerEvents="box-none">{cardInner}</View>;
+  }
+
   return (
     <Modal visible={visible} transparent animationType="none" statusBarTranslucent>
-      <View style={styles.overlay}>
-        <Animated.View style={[styles.card, { transform: [{ scale }], opacity, borderColor: color }]}>
-          <Text style={styles.emoji}>{emoji}</Text>
-          <Text style={[styles.title, { color }]}>{" "}{title}</Text>
-          <Text style={styles.body}>{body}</Text>
-          <TouchableOpacity style={[styles.btn, { backgroundColor: color }]} onPress={dismiss} testID="egg-toast-ok">
-            <Text style={styles.btnText}>{okText}</Text>
-          </TouchableOpacity>
-        </Animated.View>
-      </View>
+      {card}
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: "rgba(0,0,0,.72)", justifyContent: "center", alignItems: "center", padding: 28 },
+  // Inline: absoluteFill (all four edges 0) so it fills the parent modal screen
+  // regardless of any content-sized wrapper. box-none on the wrapping View lets
+  // taps pass through to the leaderboard/CLOSE beneath (the egg is a toast).
+  overlayInline: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,.55)", justifyContent: "center", alignItems: "center", padding: 28 },
   card: { width: "100%", maxWidth: 360, backgroundColor: "#1a1a2e", borderColor: "#ffd700", borderWidth: 2, borderRadius: 18, padding: 26, alignItems: "center" },
   emoji: { fontSize: 48, marginBottom: 8 },
   title: { fontSize: 20, fontWeight: "900", textAlign: "center", marginBottom: 10, letterSpacing: 0.5 },
