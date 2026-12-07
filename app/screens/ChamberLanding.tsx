@@ -16,6 +16,7 @@
 // and navigate to the chat room.
 
 import React, { useCallback, useEffect, useState } from "react";
+import { signalChamberReady } from "../src/chamberReady";
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView, Platform } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -151,6 +152,23 @@ export default function ChamberLanding({ onEnter }: Props) {
     const id = setInterval(load, 5000);
     return () => clearInterval(id);
   }, [load]);
+
+  // Bug A fix (2026-12-07): tell the Chamber entry overlay it can lift. The
+  // overlay stays fully opaque (covering the Home screen underneath) until this
+  // fires, so the last descent message reveals the painted lobby directly — no
+  // flash of Home. Signal once `loading` is false, which covers BOTH the success
+  // and error states (load() flips loading false regardless of whether the fetch
+  // succeeded — an error state should reveal the error screen, not wait out the
+  // overlay's 3s safety limit). requestAnimationFrame defers the signal until the
+  // next frame, so the lobby is actually drawn before the overlay starts fading
+  // (a plain useEffect can fire just before the commit is painted). Repeat
+  // signals (a refetch, or returning from a sub-screen) are harmless — the relay
+  // only fires once, so no guard is needed here.
+  useEffect(() => {
+    if (loading) return;
+    const id = requestAnimationFrame(() => signalChamberReady());
+    return () => cancelAnimationFrame(id);
+  }, [loading]);
 
   // The entry ritual (AppHeader) already re-authed the user — the gate token
   // should be cached in memory by chamberGate. If not (e.g. app restarted

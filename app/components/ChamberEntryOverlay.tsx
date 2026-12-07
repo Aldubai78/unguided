@@ -29,6 +29,7 @@ import {
   Easing,
 } from "react-native";
 import { colors } from "../src/theme";
+import { onChamberReady } from "../src/chamberReady";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -93,6 +94,23 @@ const ChamberEntryOverlayInner = forwardRef<ChamberEntryHandle, Props>(
     const sequenceStarted = useRef(false);
     const pendingPromise = useRef<Promise<boolean> | null>(null);
     const resolverRef = useRef<((v: { ok: boolean }) => void) | null>(null);
+    // Bug A fix (2026-12-07): the overlay no longer hides on a fixed 250ms timer.
+    // On success it stays fully opaque until ChamberLanding signals it's painted
+    // (via the one-shot chamberReady relay). These two refs hold the subscription
+    // unsubscribe + the 3s safety timer, so a missed signal (fetch error) can't
+    // strand the overlay. The fail path still hides immediately.
+    const readyUnsubRef = useRef<(() => void) | null>(null);
+    const readySafetyRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const clearReadyWait = () => {
+      if (readyUnsubRef.current) {
+        readyUnsubRef.current();
+        readyUnsubRef.current = null;
+      }
+      if (readySafetyRef.current) {
+        clearTimeout(readySafetyRef.current);
+        readySafetyRef.current = null;
+      }
+    };
 
     // Play a single message: fade in → hold → fade out
     const playMessage = useCallback(
@@ -182,23 +200,36 @@ const ChamberEntryOverlayInner = forwardRef<ChamberEntryHandle, Props>(
         resolverRef.current?.({ ok: false });
         return;
       }
-      // Resolve FIRST while the (opaque) overlay is still covering the screen.
-      // AppHeader then navigates to Chamber, which mounts *under* the overlay.
-      // We hide the overlay only after a short delay, so the fade-out reveals
-      // the Chamber lobby directly — no flash of the Home screen underneath
-      // (the old order hid the overlay before the navigate, so Home was
-      // visible for a frame during the 200ms native fade-out).
+      // Bug A fix (2026-12-07) — stage 2: the overlay stays fully opaque until
+      // ChamberLanding signals it's painted, instead of hiding on a fixed timer.
+      // The old 250ms timer hid the overlay before the Chamber route had painted
+      // (ChamberLanding mounts in a loading state and paints after a useEffect
+      // fetch), so the Home menu underneath was visible for a frame.
       const resolve = resolverRef.current;
       resolverRef.current = null;
       sequenceStarted.current = false;
       pendingPromise.current = null;
-      resolve?.({ ok });
       if (ok) {
-        setTimeout(() => {
+        // Subscribe BEFORE the resolve: AppHeader's .then(navigate) fires from
+        // this resolve, mounting ChamberLanding under the overlay. When
+        // ChamberLanding finishes its first non-loading render it calls
+        // signalChamberReady() -> our listener -> hide the overlay (revealing the
+        // painted Chamber, no Home flash). 3s safety: if the signal is missed
+        // (fetch error, signal lost), the overlay still lifts so it can't strand
+        // the user staring at "Welcome" forever.
+        clearReadyWait();
+        const doHide = () => {
+          clearReadyWait();
           if (!cancelled.current) setVisible(false);
-        }, 250);
+        };
+        readyUnsubRef.current = onChamberReady(doHide);
+        readySafetyRef.current = setTimeout(doHide, 3000);
+        // Resolve (triggers AppHeader to navigate to Chamber) while still opaque.
+        resolve?.({ ok });
       } else {
         // Fail path returns to Home; hide immediately (no Chamber to reveal).
+        clearReadyWait();
+        resolve?.({ ok });
         setVisible(false);
       }
     }, [playMessage]);
@@ -239,6 +270,7 @@ const ChamberEntryOverlayInner = forwardRef<ChamberEntryHandle, Props>(
       handle({ open });
       return () => {
         cancelled.current = true;
+        clearReadyWait(); // drop any in-flight Chamber-ready subscription + timer
         handle({ open: async () => ({ ok: false }) });
       };
     }, [handle, open]);
