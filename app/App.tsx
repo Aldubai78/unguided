@@ -144,7 +144,17 @@ function Authed() {
           <Stack.Screen name="Timer" component={TimerScreen} options={{ title: "Timer" }} />
           <Stack.Screen name="Snake" component={SnakeScreen} />
           <Stack.Screen name="PacMan" component={PacManScreen} options={{ title: "Pac-Man" }} />
-          <Stack.Screen name="Chamber" component={ChamberRoom} options={{ title: "Chamber" }} />
+          <Stack.Screen
+            name="Chamber"
+            component={ChamberRoom}
+            options={{
+              title: "Chamber",
+              // No slide-in: the Chamber descent overlay already covers the
+              // Home→Chamber transition and fades out over it. A native slide
+              // (~350ms) would be visible as the overlay fades ("flicks across").
+              animation: "none",
+            }}
+          />
           <Stack.Screen name="S3Debug" component={S3DebugScreen} options={{ title: "S3 core" }} />
         </>
       ) : (

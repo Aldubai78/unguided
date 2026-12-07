@@ -62,6 +62,28 @@ export default function EggToast({
   // Latest onDone, kept in a ref so dismiss() (stable) can call it without
   // depending on it — avoids a stale-closure re-render loop.
   const onDoneRef = useRef<(() => void) | null>(null);
+  // Run-once guard + fallback timer. onDone MUST fire exactly once no matter
+  // how the egg closes (button tap, outside-tap, Android back, iOS
+  // <Modal onDismiss>) — callers may defer navigation to it, so a missed
+  // onDone = stuck screen. The 800ms fallback covers the case where none of
+  // the close paths fire (iOS <Modal onDismiss> can silently fail), mirroring
+  // SavedModal's own fallback. Cleared if the egg is reopened.
+  const doneFiredRef = useRef(false);
+  const doneFallbackRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearDoneFallback = () => {
+    if (doneFallbackRef.current) {
+      clearTimeout(doneFallbackRef.current);
+      doneFallbackRef.current = null;
+    }
+  };
+  const fireDone = useCallback(() => {
+    if (doneFiredRef.current) return; // run-once
+    doneFiredRef.current = true;
+    clearDoneFallback();
+    const done = onDoneRef.current;
+    onDoneRef.current = null;
+    if (done) done();
+  }, []);
 
   const open = useCallback((opts: Parameters<EggToastHandle["open"]>[0]) => {
     setTitle(opts.title || "🥚 EASTER EGG");
@@ -70,7 +92,13 @@ export default function EggToast({
     setOkText(opts.okText || "🥚 Nice");
     setColor(opts.color || "#ffd700");
     onDoneRef.current = opts.onDone ?? null;
+    doneFiredRef.current = false;
+    clearDoneFallback();
     setVisible(true);
+    // 800ms run-once fallback: if no close path fires onDone (iOS <Modal
+    // onDismiss> can fail), still complete the deferred action.
+    if (opts.onDone) {
+      doneFallbackRef.current = setTimeout(fireDone, 800);
     // Cue plays with the modal pop: explicit `sound` takes priority, else the
     // `stage` cue, else silent. Stages 1–4 play the coin/1-up cue; only the
     // final stage (5, World Wide Table) plays the easter-egg-complete cue.
@@ -98,13 +126,11 @@ export default function EggToast({
       Animated.timing(opacity, { toValue: 0, duration: 120, useNativeDriver: true }),
     ]).start(() => {
       setVisible(false);
-      // Complete any deferred action (e.g. deferred navigation) once the egg is
-      // gone. Runs after the fade so the user saw the toast.
-      const done = onDoneRef.current;
-      onDoneRef.current = null;
-      if (done) done();
+      // Run-once complete the deferred action (e.g. deferred navigation) once
+      // the egg is gone. Runs after the fade so the user saw the toast.
+      fireDone();
     });
-  }, [scale, opacity]);
+  }, [scale, opacity, fireDone]);
 
   const ref = useMemo<EggToastHandle>(() => ({ open }), [open]);
   useEffect(() => {
@@ -137,7 +163,14 @@ export default function EggToast({
   }
 
   return (
-    <Modal visible={visible} transparent animationType="none" statusBarTranslucent>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      onRequestClose={fireDone}
+      onDismiss={fireDone}
+    >
       {card}
     </Modal>
   );
