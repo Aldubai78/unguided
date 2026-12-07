@@ -305,9 +305,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!res || !res.token || !res.user) {
           throw new Error("server returned no session — try again");
         }
-        await credStore.saveCredential(res.user, res.token, password);
         if (res.user.member_id != null) bindMember(res.user.member_id);
         await commitSignIn(res.user, res.token);
+        // Bug 2 fix: the offline credential vault's passHash is a 210k-iter
+        // PBKDF2. It no longer GATES entering the chamber — run it in the
+        // background so `ok` resolves as soon as the session is live. It's
+        // also async-yielded now (src/pbkdf2.ts), so even the background pass
+        // won't freeze the descent animation or the chamber screen. If the app
+        // is killed mid-hash the vault keeps the previous hash — harmless
+        // (it's a cache of server-verified creds; next successful action
+        // rewrites it).
+        void credStore
+          .saveCredential(res.user, res.token, password)
+          .catch(() => {
+            /* best-effort offline-cache refresh; non-fatal */
+          });
         setBusy(false);
         return true;
       } catch (e) {

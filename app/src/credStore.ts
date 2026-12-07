@@ -17,7 +17,7 @@
 // Backed by SecureStore (same layer as the session token) so it survives
 // sign-out and app restarts. Keyed by username (case-insensitive).
 import SecureStore from "./secureStore";
-import { hashPassword, verifyPassword } from "./authLocal";
+import { hashPasswordAsync, verifyPasswordAsync } from "./authLocal";
 import type { User } from "./apiTypes";
 
 const CRED_KEY = "unguided.creds";
@@ -72,7 +72,10 @@ export async function saveCredential(
     member_id: user.member_id ?? null,
     display_name: user.display_name ?? user.username,
     token,
-    passHash: hashPassword(password),
+    // ASYNC + cooperative-yielded (210k-iter PBKDF2 must not freeze the JS
+    // thread — see src/pbkdf2.ts). saveCredential is already awaited, so this
+    // just runs alongside the UI instead of blocking it.
+    passHash: await hashPasswordAsync(password),
     cached_at: new Date().toISOString(),
   };
   await writeVault(v);
@@ -101,7 +104,9 @@ export async function verifyLocal(
 ): Promise<CredRecord | null> {
   const cred = await getCredential(username);
   if (!cred) return null;
-  const ok = verifyPassword(password, cred.passHash);
+  // ASYNC + cooperative-yielded. Offline login no longer freezes the JS thread
+  // for the 210k-iter PBKDF2 (see src/pbkdf2.ts).
+  const ok = await verifyPasswordAsync(password, cred.passHash);
   return ok ? cred : null;
 }
 

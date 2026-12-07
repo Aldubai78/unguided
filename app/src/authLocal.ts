@@ -17,7 +17,7 @@
 //
 // Format stored: `pbkdf2$210000$32$saltHex$hashHex`
 //   iterations, keyLen, 16-byte salt, 32-byte derived key.
-import { pbkdf2 } from "./pbkdf2";
+import { pbkdf2Async } from "./pbkdf2";
 
 const ITERATIONS = 210000;
 const KEY_LEN = 32;
@@ -56,12 +56,25 @@ function randomBytes(n: number): Uint8Array {
   return b;
 }
 
-/** Compute the stored hash string for a password. */
-export function hashPassword(password: string): string {
+/**
+ * Compute the stored hash string for a password.
+ *
+ * ASYNC + cooperative-yielded (see src/pbkdf2.ts). 210,000 iterations of
+ * HMAC-SHA256 would otherwise freeze the JS thread for seconds, blocking the
+ * chamber descent animation (Bug 2) and every offline login. The yield lets the
+ * UI keep rendering while the hash computes. Byte-identical output to the old
+ * sync version; the rename + async return force every caller to be updated.
+ */
+export async function hashPasswordAsync(password: string): Promise<string> {
+  console.time("[unguided] pbkdf2 hash (210k iters)");
   const salt = randomBytes(SALT_LEN);
-  const dk = pbkdf2(utf8(password), salt, ITERATIONS, KEY_LEN);
+  const dk = await pbkdf2Async(utf8(password), salt, ITERATIONS, KEY_LEN);
+  console.timeEnd("[unguided] pbkdf2 hash (210k iters)");
   return `${PREFIX}$${ITERATIONS}$${KEY_LEN}$${bufToHex(salt)}$${bufToHex(dk)}`;
 }
+
+/** Kept as the single export name for the hash entry point. */
+export { hashPasswordAsync as hashPassword };
 
 /** Constant-time compare of a derived key vs the expected hex. */
 function ctEqualHex(a: Uint8Array, b: string): boolean {
@@ -79,7 +92,15 @@ function ctEqualHex(a: Uint8Array, b: string): boolean {
  * Verify a password against a stored `pbkdf2$...` hash string.
  * Returns false on any malformed input (never throws).
  */
-export function verifyPassword(password: string, stored: string): boolean {
+/**
+ * Verify a password against a stored `pbkdf2$...` hash string.
+ * ASYNC + cooperative-yielded (see hashPasswordAsync). Returns false on any
+ * malformed input (never throws).
+ */
+export async function verifyPasswordAsync(
+  password: string,
+  stored: string,
+): Promise<boolean> {
   try {
     const parts = stored.split("$");
     // [pbkdf2, iter, keyLen, saltHex, hashHex]
@@ -89,9 +110,14 @@ export function verifyPassword(password: string, stored: string): boolean {
     const salt = hexToBuf(parts[3]);
     const expected = parts[4];
     if (!iter || !keyLen) return false;
-    const dk = pbkdf2(utf8(password), salt, iter, keyLen);
+    console.time("[unguided] pbkdf2 verify (210k iters)");
+    const dk = await pbkdf2Async(utf8(password), salt, iter, keyLen);
+    console.timeEnd("[unguided] pbkdf2 verify (210k iters)");
     return ctEqualHex(dk, expected);
   } catch {
     return false;
   }
 }
+
+/** Kept as the single export name for the verify entry point. */
+export { verifyPasswordAsync as verifyPassword };
