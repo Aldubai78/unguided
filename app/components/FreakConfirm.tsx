@@ -33,6 +33,7 @@ import {
   StyleSheet,
   TextInput,
   KeyboardAvoidingView,
+  Keyboard,
   Platform,
 } from "react-native";
 
@@ -125,6 +126,21 @@ export default function FreakConfirm({
   const [multiPwMode, setMultiPwMode] = useState(false);
   const [multiPwFields, setMultiPwFields] = useState<{ label: string; placeholder?: string }[]>([]);
   const [multiPwValues, setMultiPwValues] = useState<string[]>([]);
+
+  // Inline mode only: track keyboard height ourselves (no KAV).
+  // Edge-to-edge (SDK 54) means the window does not resize, so the reported
+  // keyboard height == the amount of screen it covers.
+  const [kbHeight, setKbHeight] = useState(0);
+  useEffect(() => {
+    if (!inline || !visible) return;
+    const showEvt = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvt = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const already = Keyboard.metrics();          // keyboard may already be up
+    if (already) setKbHeight(already.height);
+    const s = Keyboard.addListener(showEvt, (e) => setKbHeight(e.endCoordinates.height));
+    const h = Keyboard.addListener(hideEvt, () => setKbHeight(0));
+    return () => { s.remove(); h.remove(); setKbHeight(0); };
+  }, [inline, visible]);
 
   // Resolve the pending open() promise when the dialog settles.
   const resolver = useRef<((v: FreakConfirmResult) => void) | null>(null);
@@ -220,7 +236,15 @@ export default function FreakConfirm({
   }, [handle, ref]);
 
   const cardContent = (
-        <View style={inline ? styles.overlayInline : styles.overlay} pointerEvents={visible ? "auto" : "none"}>
+        <View
+          style={
+            inline
+              ? [styles.overlayInline, { paddingBottom: 28 + kbHeight }]
+              : styles.overlay
+          }
+          pointerEvents={visible ? "auto" : "none"}
+
+        >
           <Animated.View
             style={[styles.card, { transform: [{ translateX: shake }] }]}
           >
@@ -318,6 +342,12 @@ export default function FreakConfirm({
   if (inline) {
     // Inline overlay: no <Modal> wrapper. Must be rendered inside the parent
     // modal's content tree. Returns null when not visible (zero cost).
+    //
+    // KEYBOARD (2026-12-05 v2): no KAV. The overlay is a full-screen flex box
+    // with justifyContent: "center", so setting paddingBottom to the keyboard
+    // height re-centers the card in the space left above the keyboard. No frame
+    // measuring, no offset to tune. Works on edge-to-edge SDK 54 where the
+    // window doesn't resize when the keyboard opens.
     return visible ? cardContent : null;
   }
 
@@ -340,6 +370,7 @@ export default function FreakConfirm({
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: "rgba(0,0,0,.62)", justifyContent: "center", alignItems: "center", padding: 28 },
   overlayInline: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,.62)", justifyContent: "center", alignItems: "center", padding: 28 },
+
   card: { width: "100%", maxWidth: 380, backgroundColor: "#1b2440", borderColor: "rgba(255,255,255,.15)", borderWidth: 1, borderRadius: 16, padding: 22, alignItems: "center" },
   emoji: { fontSize: 40, marginBottom: 10, textAlign: "center" },
   title: { color: "#fff", fontSize: 19, fontWeight: "800", textAlign: "center", marginBottom: 12, lineHeight: 24 },

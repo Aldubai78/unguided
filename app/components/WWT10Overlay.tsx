@@ -67,6 +67,7 @@ export default function WWT10Overlay({ score, diff, board = "snake", label = "WW
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirm, setConfirm] = useState<FreakConfirmHandle | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const { reauth, user, dataVersion } = useAuth();
   // Board key: pacman is a single board; snake is rx/scaled by difficulty.
   const boardKeyFor = useCallback((d: SnakeDifficulty): BoardKey => {
@@ -109,6 +110,7 @@ export default function WWT10Overlay({ score, diff, board = "snake", label = "WW
   const handleUpdate = useCallback(async () => {
     if (submitting || !confirm) return;
     setSubmitting(true);
+    setConfirmOpen(true);
     try {
       // Prompt for password via FreakConfirm (password mode).
       const res = await confirm.open({
@@ -139,6 +141,7 @@ export default function WWT10Overlay({ score, diff, board = "snake", label = "WW
       setData(cached ?? { leaderboard: [], my_rank: null, my_score: 0 });
     } finally {
       setSubmitting(false);
+      setConfirmOpen(false);
     }
   }, [submitting, confirm, reauth, diff, score, mid, boardKeyFor, isPacman]);
 
@@ -170,7 +173,7 @@ export default function WWT10Overlay({ score, diff, board = "snake", label = "WW
         animationType="fade"
         onRequestClose={() => { setModalOpen(false); onClose?.(); }}
       >
-        <View style={styles.modalBack}>
+        <View style={[styles.modalBack, confirmOpen && { backgroundColor: "transparent" }]}>
           <View style={styles.modalBody}>
             <Text {...oneLine} style={styles.modalTitle}>
               {isPacman ? "🟡 Pac-Man World Wide" : "🐍 World Wide Top 10"}
@@ -255,14 +258,16 @@ export default function WWT10Overlay({ score, diff, board = "snake", label = "WW
               <Text style={styles.closeText}>CLOSE</Text>
             </TouchableOpacity>
 
-            {/* Password prompt rendered INLINE inside the leaderboard Modal.
-                On iOS, a second <Modal> cannot be presented over an open one
-                (silent no-op), so FreakConfirm uses the inline overlay mode —
-                an absolutely-positioned View, not a native Modal. Must be a
-                child of the modal content tree, not a sibling. */}
-            <FreakConfirm handle={setConfirm} inline />
-          </View>
         </View>
+        </View>
+
+        {/* Password prompt rendered INLINE as a direct child of Modal.
+            The inline overlay uses absoluteFill, which copies its PARENT's
+            size. It must be a direct child of the Modal (full screen), NOT
+            nested inside modalBack or modalBody (the content-sized views).
+            When confirmOpen, modalBack goes transparent so only FreakConfirm
+            dims — no stacked dim layers. */}
+        <FreakConfirm handle={setConfirm} inline />
       </Modal>
     </>
   );
