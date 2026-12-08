@@ -25,3 +25,13 @@ misc/
 # OS
 .DS_Store
 Thumbs.db
+
+# Secrets — NEVER commit (App Store Connect / Apple API keys, tokens)
+*.p8
+*.p8.txt
+AuthKey_*
+*.mobileprovision
+*.certSigningRequest
+*.key
+.env
+.env.*
