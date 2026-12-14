@@ -2,7 +2,10 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
-    "types": ["node"]
+    "types": ["node"],
+    "paths": {
+      "expo-modules-core": ["./src/__tests__/stubs/expo-modules-core"]
+    }
   },
   "exclude": ["dougs_backups", "node_modules"]
 }

@@ -172,6 +172,7 @@ export function createGame(level = 1): GameState {
     pacPrev: { ...PAC_START },
     pacDir: "left",
     pacQueuedDir: null,
+    pacDirBuffer: [],
     pacMouthOpen: true,
     ghosts,
     frightActive: false,
@@ -194,29 +195,78 @@ export function createGame(level = 1): GameState {
 }
 
 // --- Input ---
+// Buffer depth: keep the last 3 distinct presses (newest first). Quick
+// double-taps (e.g. right→up around a corner) survive until Pac-Man is
+// aligned to use them (Allen 2026-12-14: controls felt unresponsive).
+const DIR_BUFFER_MAX = 3;
 export function applyInput(state: GameState, dir: Direction): void {
   if (state.phase !== "playing") return;
+  // Newest press wins immediately (also kept in the legacy single slot for
+  // any other readers).
   state.pacQueuedDir = dir;
+  // Ring-buffer the press, de-duped: drop an existing entry for this dir so
+  // re-taps bubble to the front instead of stacking.
+  state.pacDirBuffer = [dir, ...state.pacDirBuffer.filter((d) => d !== dir)].slice(0, DIR_BUFFER_MAX);
+}
+
+// Mid-tick turn check (Allen 2026-12-14, fix #3): called from the render
+// loop every frame, OUTSIDE the fixed tick. If a buffered direction is
+// legal from Pac-Man's CURRENT cell (he's mid-corridor, not mid-intersection
+// travel — grid movement is cell-locked, so a legal adjacent cell means the
+// turn is safe), apply it now instead of waiting for the next tick boundary.
+// This removes the "waiting for the next tick" lag on aligned turns.
+export function tryMidTickTurn(state: GameState, grid: Cell[][], alpha: number): void {
+  if (state.phase !== "playing") return;
+  if (state.pacDirBuffer.length === 0) return;
+  // GATE (Allen 2026-12-14): only turn when Pac-Man is RESTING on a cell —
+  // i.e. a step has just completed and the next one hasn't started moving
+  // him yet. In this fixed-timestep loop that's exactly alpha ≈ 0 (just
+  // landed). Any larger alpha means he's mid-slide toward the next cell;
+  // turning there faces him down the new direction a dot BEFORE the corner
+  // (the "turns too early" bug Allen reported). At alpha ≈ 0 the turn is
+  // visually identical to the old tick-boundary turn — never early, and the
+  // buffered press still beats the worst-case one-tick wait.
+  const want = state.pacDirBuffer[0];
+  if (want === state.pacDir) return; // already going that way
+  // INSTANT REVERSAL (Allen 2026-12-14): pressing the OPPOSITE direction
+  // flips Pac-Man immediately, even mid-slide — the arcade does this, and
+  // it's the escape move players hammer most. Safe by construction: the
+  // cell behind him is the one he just came from, so it's always walkable.
+  if (want === OPPOSITE[state.pacDir]) {
+    state.pacDir = want;
+    state.pacDirBuffer = state.pacDirBuffer.slice(1);
+    state.pacQueuedDir = state.pacDirBuffer[0] ?? null;
+    return;
+  }
+  if (alpha > 0.05) return; // mid-slide: wait until he lands on the cell
+  const nc = state.pac.col + DIRS[want].col;
+  const nr = state.pac.row + DIRS[want].row;
+  if (!isWalkableForPac(grid, nc, nr)) return; // wall — keep buffered for next tick
+  // Consume the buffer entry and turn.
+  state.pacDir = want;
+  state.pacDirBuffer = state.pacDirBuffer.slice(1);
+  state.pacQueuedDir = state.pacDirBuffer[0] ?? null;
 }
 
 // --- Movement ---
 function movePac(state: GameState, grid: Cell[][]): void {
   state.pacPrev = { ...state.pac };
 
-  // Try queued direction first (turn if possible).
-  // Only clear the queue if the turn succeeded — if it failed (wall),
-  // keep it buffered so it applies on the next tick when aligned.
-  // This gives a ~1 tick grace period, so tapping a direction slightly
-  // early still works (classic arcade input feel).
-  if (state.pacQueuedDir) {
-    const qd = state.pacQueuedDir;
+  // Try buffered directions first (turn if possible). Newest-first buffer
+  // (Allen 2026-12-14): try each buffered press until one is legal; only
+  // the successful one is consumed, so a wall-blocked press stays buffered
+  // for the next tick (classic arcade ~1-tick grace, now multi-press deep).
+  for (let i = 0; i < state.pacDirBuffer.length; i++) {
+    const qd = state.pacDirBuffer[i];
     const nc = state.pac.col + DIRS[qd].col;
     const nr = state.pac.row + DIRS[qd].row;
     if (isWalkableForPac(grid, nc, nr)) {
       state.pacDir = qd;
-      state.pacQueuedDir = null; // consume buffer
+      state.pacDirBuffer.splice(i, 1); // consume only the applied press
+      state.pacQueuedDir = state.pacDirBuffer[0] ?? null;
+      break;
     }
-    // else: keep buffered — will retry next tick
+    // else: keep it buffered — retry on a later press/tick
   }
 
   // Try current direction
@@ -717,6 +767,7 @@ export function step(state: GameState, grid: Cell[][]): void {
         state.pacPrev = { ...PAC_START };
         state.pacDir = "left";
         state.pacQueuedDir = null;
+        state.pacDirBuffer = [];
         for (let i = 0; i < state.ghosts.length; i++) {
           state.ghosts[i].pos = { ...GHOST_STARTS[i] };
           state.ghosts[i].prevPos = { ...GHOST_STARTS[i] };
@@ -749,13 +800,19 @@ export function step(state: GameState, grid: Cell[][]): void {
     }
     state.levelIntroTicks--;
     if (state.levelIntroTicks <= 0) {
-      // Next level: same score, lives, but new maze state
+      // Next level: same score, lives, AND extra-life threshold, but new maze
+      // state. extraLifeAt MUST be carried over — createGame() resets it to 10000,
+      // which re-armed the bonus on every level once the score passed 10k (a free
+      // life every level from ~level 3). Bonus ladder is 10k, then x2 each time
+      // (20k, 40k, ...); it is score-based, NOT per-level.
       const newLevel = state.level + 1;
       const oldScore = state.score;
       const oldLives = state.lives;
+      const oldExtraLifeAt = state.extraLifeAt;
       Object.assign(state, createGame(newLevel));
       state.score = oldScore;
       state.lives = oldLives;
+      state.extraLifeAt = oldExtraLifeAt;
       // pelletsLeft is already correct from createGame() (new maze's total)
       state.phase = "levelIntro";
       state.levelIntroTicks = READY_TICKS; // "READY!" freeze for the new level

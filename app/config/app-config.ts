@@ -87,7 +87,7 @@ debug("config", `serverUrl resolved: ${_resolvedServerUrl} (__DEV__=${__DEV__}, 
 
 export const config: AppConfig = {
   serverUrl: _resolvedServerUrl,
-  appVersion: "0.1.0",
+  appVersion: "1.1.0",
   schemaVersion: 1,
   // Dev seed — matches the server's STORM_PASSPHRASE. In a fresh install the
   // app writes this to SecureStore once, then never reads it from here again.

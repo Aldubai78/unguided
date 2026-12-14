@@ -206,7 +206,7 @@ export default function ProfileScreen() {
         <Text style={styles.signoutText}>Sign out</Text>
       </TouchableOpacity>
 
-      <Text style={styles.foot}>{config.serverUrl} · v{config.appVersion}</Text>
+      <Text style={styles.foot}>Unguided v{config.appVersion}</Text>
       </ScrollView>
       <FreakConfirm handle={setFreak} />
       <SavedModal

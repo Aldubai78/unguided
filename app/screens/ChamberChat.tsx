@@ -36,6 +36,7 @@ import type { RootParamList } from "../App";
 import { colors } from "../src/theme";
 import { connectChamber, type ChamberSocket } from "../src/chamberSocket";
 import { clearGateToken } from "../src/chamberGate";
+import { useAuth } from "../src/AuthContext";
 import type {
   PersonaInfo,
   JoinResult,
@@ -164,6 +165,10 @@ interface Props {
 
 export default function ChamberChat({ persona, onLeave }: Props) {
   const navigation = useNavigation<Nav>();
+  // Signed-in gym username (if any) so the server can include it in the
+  // Telegram join alert when the join comes from Unguided. Anonymous/lobby
+  // joins (no user) simply omit it — the alert falls back to persona-only.
+  const { user } = useAuth();
 
   // — state —
   const [messages, setMessages] = useState<ChatMsg[]>([]);
@@ -213,8 +218,9 @@ export default function ChamberChat({ persona, onLeave }: Props) {
           setConnected(true);
           setReconnectNeeded(false);
 
-          // Join the room.
-          sock!.join(persona);
+          // Join the room. Pass the signed-in username (if any) so the server
+          // can name them in the Telegram join alert.
+          sock!.join(persona, false, user?.username);
         });
 
         // Join result
@@ -250,6 +256,7 @@ export default function ChamberChat({ persona, onLeave }: Props) {
             ts: m.ts,
             isOwn: m.persona === persona,
             isBot: m.is_bot,
+            isChaos: m.is_chaos,
           }));
           setMessages((prev) => [...prev, ...historyMsgs]);
           setTimeout(() => { if (nearBottom.current) listRef.current?.scrollToEnd({ animated: true }); }, 100);
@@ -279,6 +286,7 @@ export default function ChamberChat({ persona, onLeave }: Props) {
             ts: msg.ts,
             isOwn: false,
             isBot: msg.is_bot,
+            isChaos: msg.is_chaos,
           };
           setMessages((prev) => [...prev, chatMsg]);
           // Auto-scroll only if user is already at the bottom.
@@ -387,7 +395,7 @@ export default function ChamberChat({ persona, onLeave }: Props) {
     setMessages((prev) => [...prev, chatMsg]);
     setTimeout(() => { if (nearBottom.current) listRef.current?.scrollToEnd({ animated: true }); }, 50);
 
-    socketRef.current.send(text);
+    socketRef.current.send(text, firedChaos);
     socketRef.current.stopTyping();
     setInput("");
     setTypingWho(new Map());

@@ -9,6 +9,7 @@
 // conformance gate stays reachable in the browser, but it is no longer the home.
 import React, { useEffect } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, useWindowDimensions } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -201,13 +202,17 @@ function AuthedWithTimerReset() {
 
 export default function App() {
   return (
-    <SafeAreaProvider>
-      <AuthProvider>
-        <NavigationContainer>
-          <AuthedWithTimerReset />
-        </NavigationContainer>
-      </AuthProvider>
-    </SafeAreaProvider>
+    // GestureHandlerRootView must wrap the whole tree for react-native-gesture-handler
+    // (Dials v3). style={{flex:1}} is REQUIRED — without it the app renders blank/collapsed.
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <AuthProvider>
+          <NavigationContainer>
+            <AuthedWithTimerReset />
+          </NavigationContainer>
+        </AuthProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 

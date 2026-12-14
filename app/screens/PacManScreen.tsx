@@ -4,7 +4,9 @@
 // Keyboard input (arrows + WASD) with buffered turns.
 // SVG renderer: 28×31 grid, all vector, no sprites.
 import React, { useEffect, useRef, useState, useCallback } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, useWindowDimensions, Platform } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, useWindowDimensions, Platform, type ViewStyle } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import * as Haptics from "expo-haptics";
 import { Svg, Rect, Circle, Path, G, Text as SvgText } from "react-native-svg";
 import { MazeWalls } from "../src/pacman/MazeWalls";
 import {
@@ -19,6 +21,7 @@ import {
   createGrid,
   step,
   applyInput,
+  tryMidTickTurn,
   levelConfig,
 } from "../src/pacman/engine";
 import {
@@ -178,11 +181,52 @@ const PUPIL_OFFSET: Record<Direction, { x: number; y: number }> = {
 };
 
 export default function PacManScreen() {
-  const { width } = useWindowDimensions();
-  // Arcade aspect ratio: playable grid is 28x29; we render at its native ratio (no distortion).
-  // boardH is capped so the D-pad zone keeps ≥ ~35% of the screen on tall phones.
-  const boardW = width; // full width
-  const boardH = boardW * (ROWS / COLS); // native 29:28 ratio (playable maze)
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+
+  // ── Layout budget v2 (Allen 2026-12-14, device-aware) ──────────────────
+  // Symptom: iPad = maze too big / D-pads fine; phone = maze great but dead
+  // space at the bottom (D-pads too small). Root cause: the board was purely
+  // width-driven. Fix: device-aware budget —
+  //   * TABLET (width ≥ 600): cap the maze (≤ 62% of width, ≤ 52% of height)
+  //     so the footer gets generous room; D-pad zones cap at 240px (thumb-
+  //     sized, not arcade-panel-sized) and the footer centres them.
+  //   * PHONE: board stays full-width; leftover height after HUD + D-pads is
+  //     SPLIT — the maze keeps a share, the rest grows the D-pad zones (capped
+  //     so the 0.40 ratio Allen locked stays sane).
+  const isTablet = width >= 600;
+  const dpadCentreGap = 6;  // between the two pads (was 12 — Allen: gap in
+  const dpadEdgePad = 4;    // the middle; tightened 2026-12-14 so buttons grow)
+  const hudReserve = 44 + insets.top; // single score row (info merged inline)
+
+  // D-pad zone width: phones use the full width; tablets cap at 240px/zone.
+  const dpadZoneW = isTablet
+    ? Math.min(240, Math.floor((width - dpadCentreGap - dpadEdgePad * 2) / 2))
+    : Math.floor((width - dpadCentreGap - dpadEdgePad * 2) / 2);
+  // Rectangle ratio: 0.40 was Allen's "winning height", now +10% → 0.44
+  // (2026-12-14: "still a lot of space at the bottom"). On phones the zone
+  // can grow further from leftover space (below).
+  let dpadZoneH = Math.floor(dpadZoneW * 0.44);
+
+  // Board: tablets cap hard; phones are width-driven but capped by remaining
+  // height. Width follows height to keep the native 28:29 ratio (no distortion).
+  const tabletBoardW = Math.min(width, width * 0.62, height * 0.52 * (COLS / ROWS));
+  let boardW: number, boardH: number;
+  if (isTablet) {
+    boardW = tabletBoardW;
+    boardH = boardW * (ROWS / COLS);
+  } else {
+    // Phone: board stays FULL WIDTH (width-driven, aspect-locked). Any height
+    // left over after HUD + board goes to the D-pads (capped at 1.35× the
+    // 0.40-ratio baseline so proportions stay thumb-friendly).
+    boardW = width;
+    boardH = width * (ROWS / COLS);
+    const afterBoard = Math.max(200, height - hudReserve - boardH);
+    // Grow cap raised 1.35 → 1.485 (keeps the same +10% headroom as the ratio).
+    const grownH = Math.min(afterBoard - 12, dpadZoneH * 1.485);
+    if (grownH > dpadZoneH) dpadZoneH = Math.floor(grownH);
+  }
+  const footerReserve = dpadZoneH + 12 /* padding */;
 
   // Mutable game state (ref to avoid re-render per tick).
   const gridRef = useRef<Cell[][]>(createGrid());
@@ -276,6 +320,11 @@ export default function PacManScreen() {
       const saved = localStorage.getItem(savedKey());
       if (saved) {
         const parsed = JSON.parse(saved);
+        // Backfill fields added after this save was written (e.g. older
+        // saves have no pacDirBuffer) so resumed games can't crash the loop.
+        if (Array.isArray(parsed.state?.pacDirBuffer) === false) {
+          parsed.state.pacDirBuffer = [];
+        }
         stateRef.current = parsed.state;
         gridRef.current = parsed.grid;
         pausedRef.current = true;
@@ -406,6 +455,13 @@ export default function PacManScreen() {
       lastTime = now;
       if (pausedRef.current || gatedRef.current) return;
       accumulator += dt;
+      // Mid-tick turn (Allen 2026-12-14, fix #3): apply a buffered direction
+      // the instant it's legal, instead of waiting for the next tick boundary.
+      // Alpha gate inside prevents turning a dot BEFORE the corner — only
+      // fires when Pac-Man has just landed on a cell (alpha ≈ 0) or is about
+      // to (alpha ≈ 1, where the tick step is imminent anyway).
+      const preAlpha = Math.min(1, accumulator / tickMs);
+      tryMidTickTurn(stateRef.current, gridRef.current, preAlpha);
       // Fixed-timestep updates
       while (accumulator >= tickMs) {
         step(stateRef.current, gridRef.current);
@@ -511,13 +567,27 @@ export default function PacManScreen() {
 
   return (
     <View style={styles.root}>
-      {/* 1. Upper Mobile HUD: [1UP score] [Level] [TOP pill → leaderboard] */}
+      {/* 1. Upper Mobile HUD (Allen 2026-12-14): ONE row — [1UP score] [Level]
+          [lives · fruit · pellets] [TOP]. Info moved out of the footer so the
+          footer is 100% D-pad buttons; Allen wants it all on row one. */}
       <View style={styles.scoreRow}>
         <View style={styles.scoreGroup}>
           <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.scoreLabel}>1UP</Text>
           <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.scoreVal}>{String(s.score).padStart(6, "0")}</Text>
         </View>
+        {/* "L1" not "Level 1" (Allen 2026-12-14): on Android the long label
+            squeezed the lives row — the Pac-Man icons were getting cut off. */}
         <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.levelText}>L{s.level}</Text>
+        {/* lives · fruit · pellets (mid-HUD) */}
+        <View style={styles.livesGroup}>
+          {Array.from({ length: Math.max(0, s.lives - 1) }).map((_, i) => (
+            <Svg key={i} width={14} height={14} viewBox="-0.5 -0.5 1 1">
+              <Path d={PAC_OPEN} fill={C.pac} />
+            </Svg>
+          ))}
+        </View>
+        <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.fruit}>{fruitForLevel(s.level)}</Text>
+        <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.pelletCount}>{s.pelletsLeft}</Text>
         <WWT10Overlay
           score={Math.max(high, s.score)}
           diff="rx"
@@ -534,12 +604,31 @@ export default function PacManScreen() {
               } catch { /* ignore */ }
             }
           }}
+          onScoreBump={saveHigh}
         />
       </View>
+
 
       {/* 2. Main Game Viewport (locked arcade aspect ratio) */}
       <TouchableOpacity onPress={onBoardPress} activeOpacity={1}>
         <View style={[styles.board, { width: boardW, height: boardH, borderColor: C.wall }]}>
+          {/* Fruit overlay: native Text emoji over the maze (crisp on iOS; SvgText
+              blurs emoji). pointerEvents none so board taps pass through. */}
+          {s.fruit && (
+            <Text
+              pointerEvents="none"
+              style={[
+                styles.fruitOverlay,
+                {
+                  left: (s.fruit.col + 0.5) * (boardW / COLS),
+                  top: (s.fruit.row + 0.5) * (boardH / ROWS),
+                  fontSize: (boardW / COLS) * 0.9,
+                },
+              ]}
+            >
+              {fruitForLevel(s.level)}
+            </Text>
+          )}
           <Svg width={boardW} height={boardH} viewBox={`0 0 ${COLS} ${ROWS}`} preserveAspectRatio="xMidYMid meet">
             {/* Walls - continuous neon lines */}
             <MazeWalls grid={grid} glow="fake" />
@@ -631,19 +720,11 @@ export default function PacManScreen() {
                 );
               })()}
 
-            {/* Fruit (spawns at 70 & 170 dots eaten, lives 9.5s) */}
-            {s.fruit && (
-              <G>
-                <SvgText
-                  x={s.fruit.col + 0.5}
-                  y={s.fruit.row + 0.7}
-                  fontSize={1.2}
-                  textAnchor="middle"
-                >
-                  {fruitForLevel(s.level)}
-                </SvgText>
-              </G>
-            )}
+            {/* Fruit: rendered as a native <Text> overlay ABOVE the Svg (not SvgText).
+                iOS rasterizes emoji glyphs poorly inside react-native-svg → blurred
+                pixels in-maze (Android was fine). A native Text layer renders the
+                emoji crisply on both platforms. Positioned via absolute coords over
+                the board View (cell = boardW/COLS px). See Allen 2026-12-14. */}
 
             {/* Score popup (frightened freeze) */}
             {s.frightFreezeGhost !== null && (
@@ -814,61 +895,30 @@ export default function PacManScreen() {
         </View>
       </TouchableOpacity>
 
-      {/* 3. Footer: [Left D-pad cross] [Lives + Fruit + Pellets] [Right D-pad cross]
-          Hidden during the intro gate (gated=true) so the arcade intro is all-black
-          board + header only, no D-pads or footer chrome. */}
+      {/* 3. Footer (Allen sketch v3, 2026-12-14): slim info row (lives/fruit/
+          pellets) ABOVE two RECTANGLE D-pad zones — the info used to sit between
+          the pads, eating the width the rectangles needed. Hidden during the
+          intro gate (gated=true) so the arcade intro is all-black board +
+          header only, no D-pads or footer chrome. */}
       {!gated && (
       <View style={styles.footerZone}>
+        {/* Two rectangle D-pad zones (left + right thumbs) — footer is now
+            100% buttons; info lives in the header HUD (Allen 2026-12-14). */}
         <View style={styles.footerRow1}>
-          {/* Left D-pad: full cross (◀ ▲ ▼ ▶) */}
-          <View style={styles.dpadGrid}>
-            <View style={[styles.dpadRow, { justifyContent: "center" }]}>
-              <View style={styles.dpadSpacer} />
-              <DpadBtn dir="up" active={dpadActive} onDir={onDir} setActive={setDpadActive} />
-              <View style={styles.dpadSpacer} />
-            </View>
-            <View style={[styles.dpadRow, { justifyContent: "space-between" }]}>
-              <DpadBtn dir="left" active={dpadActive} onDir={onDir} setActive={setDpadActive} />
-              <View style={styles.dpadSpacer} />
-              <DpadBtn dir="right" active={dpadActive} onDir={onDir} setActive={setDpadActive} />
-            </View>
-            <View style={[styles.dpadRow, { justifyContent: "center" }]}>
-              <View style={styles.dpadSpacer} />
-              <DpadBtn dir="down" active={dpadActive} onDir={onDir} setActive={setDpadActive} />
-              <View style={styles.dpadSpacer} />
-            </View>
+          <View style={{ width: dpadZoneW, height: dpadZoneH }}>
+            <DpadCell dir="up" pos="top" zoneW={dpadZoneW} zoneH={dpadZoneH} active={dpadActive} onDir={onDir} setActive={setDpadActive} />
+            <DpadCell dir="left" pos="left" zoneW={dpadZoneW} zoneH={dpadZoneH} active={dpadActive} onDir={onDir} setActive={setDpadActive} />
+            <DpadCell dir="right" pos="right" zoneW={dpadZoneW} zoneH={dpadZoneH} active={dpadActive} onDir={onDir} setActive={setDpadActive} />
+            <DpadCell dir="down" pos="bottom" zoneW={dpadZoneW} zoneH={dpadZoneH} active={dpadActive} onDir={onDir} setActive={setDpadActive} />
           </View>
 
-          {/* Center: Lives, Fruit, Pellet count */}
-          <View style={styles.centerInfo}>
-            <View style={styles.livesGroup}>
-              {Array.from({ length: Math.max(0, s.lives - 1) }).map((_, i) => (
-                <Svg key={i} width={18} height={18} viewBox="-0.5 -0.5 1 1">
-                  <Path d={PAC_OPEN} fill={C.pac} />
-                </Svg>
-              ))}
-            </View>
-            <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.fruit}>{fruitForLevel(s.level)}</Text>
-            <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.pelletCount}>{s.pelletsLeft} left</Text>
-          </View>
+          <View style={{ width: dpadCentreGap }} />
 
-          {/* Right D-pad: full cross (◀ ▲ ▼ ▶) */}
-          <View style={styles.dpadGrid}>
-            <View style={[styles.dpadRow, { justifyContent: "center" }]}>
-              <View style={styles.dpadSpacer} />
-              <DpadBtn dir="up" active={dpadActive} onDir={onDir} setActive={setDpadActive} />
-              <View style={styles.dpadSpacer} />
-            </View>
-            <View style={[styles.dpadRow, { justifyContent: "space-between" }]}>
-              <DpadBtn dir="left" active={dpadActive} onDir={onDir} setActive={setDpadActive} />
-              <View style={styles.dpadSpacer} />
-              <DpadBtn dir="right" active={dpadActive} onDir={onDir} setActive={setDpadActive} />
-            </View>
-            <View style={[styles.dpadRow, { justifyContent: "center" }]}>
-              <View style={styles.dpadSpacer} />
-              <DpadBtn dir="down" active={dpadActive} onDir={onDir} setActive={setDpadActive} />
-              <View style={styles.dpadSpacer} />
-            </View>
+          <View style={{ width: dpadZoneW, height: dpadZoneH }}>
+            <DpadCell dir="up" pos="top" zoneW={dpadZoneW} zoneH={dpadZoneH} active={dpadActive} onDir={onDir} setActive={setDpadActive} />
+            <DpadCell dir="left" pos="left" zoneW={dpadZoneW} zoneH={dpadZoneH} active={dpadActive} onDir={onDir} setActive={setDpadActive} />
+            <DpadCell dir="right" pos="right" zoneW={dpadZoneW} zoneH={dpadZoneH} active={dpadActive} onDir={onDir} setActive={setDpadActive} />
+            <DpadCell dir="down" pos="bottom" zoneW={dpadZoneW} zoneH={dpadZoneH} active={dpadActive} onDir={onDir} setActive={setDpadActive} />
           </View>
         </View>
       </View>
@@ -883,26 +933,75 @@ function fruitForLevel(level: number): string {
   return fruits[Math.min(level - 1, fruits.length - 1)];
 }
 
-// Reusable D-pad button (cross-shaped D-pad: 4 directions)
-const DpadBtn: React.FC<{
+// One arm of a D-pad zone — ALLEN'S SKETCH v12 (2026-12-14): FLUSH PACK.
+// Up/down keep Allen's approved size (centre column 40%, flush stack, wider
+// than tall). Left/right are the SAME rectangle rotated on their end (taller
+// than wide) and packed FLUSH against the stack — zero gaps anywhere
+// (Allen: too much gap between left/up-down/right; maximize button size).
+const DPAD_GAP = 0;
+const DpadCell: React.FC<{
   dir: Direction;
+  pos: "top" | "bottom" | "left" | "right";
+  zoneW: number;
+  zoneH: number;
   active: Direction | null;
   onDir: (d: Direction) => void;
   setActive: (d: Direction | null) => void;
-}> = ({ dir, active, onDir, setActive }) => {
+}> = ({ dir, pos, zoneW, zoneH, active, onDir, setActive }) => {
   const arrow: Record<Direction, string> = { up: "▲", down: "▼", left: "◀", right: "▶" };
+  // Up/down: Allen's approved size (v9 centre column = 40% of zone width,
+  // flush stack, each half the zone height).
+  const SIDE_FRAC = 0.30;                          // side column share (v9)
+  const lrColW = Math.floor(zoneW * SIDE_FRAC);    // v9 side width
+  const centreW = zoneW - lrColW * 2;              // up/down width (v9)
+  const halfH = Math.floor(zoneH / 2);             // up/down height (v9)
+  const midY = halfH;                              // seam between up and down
+  // LEFT/RIGHT (Allen 2026-12-14): the SAME rectangle as up/down
+  // (centreW × halfH), rotated on its end → halfH wide × centreW tall.
+  // Taller than wide, congruent with up/down, and packed FLUSH against the
+  // stack (no gaps). Any leftover width is absorbed as outer side padding
+  // so the whole plus stays centred.
+  // Side buttons = SAME rectangle as up/down rotated on their end, BUT the
+  // width is HARD-CAPPED so the plus can never exceed the zone (the earlier
+  // halfH sizing overflowed the Android screen — Allen screenshot 2026-12-14).
+  // Cap: 2·lrW + centreW ≤ zoneW → lrW ≤ (zoneW − centreW) / 2.
+  const lrW = Math.min(halfH, Math.floor((zoneW - centreW) / 2));
+  const lrH = centreW;
+  const plusW = lrW * 2 + centreW;
+  const startX = Math.max(0, Math.floor((zoneW - plusW) / 2));
+  const lrTop = Math.max(0, Math.floor((zoneH - lrH) / 2)); // centre on seam
+  const wrapStyle: ViewStyle =
+    pos === "top" ? { position: "absolute", left: startX + lrW, top: 0, width: centreW, height: halfH }
+    : pos === "bottom" ? { position: "absolute", left: startX + lrW, top: midY, width: centreW, height: halfH }
+    : pos === "left" ? { position: "absolute", left: startX, top: lrTop, width: lrW, height: lrH }
+    : { position: "absolute", left: startX + lrW + centreW, top: lrTop, width: lrW, height: lrH };
   return (
-    <TouchableOpacity
-      style={[styles.dpadBtn, active === dir && styles.dpadActive]}
-      onPress={() => {
-        setActive(dir);
-        onDir(dir);
-        setTimeout(() => setActive(null), 120);
-      }}
-      activeOpacity={0.8}
-    >
-      <Text allowFontScaling={false} style={styles.dpadArrow}>{arrow[dir]}</Text>
-    </TouchableOpacity>
+    <View style={wrapStyle} pointerEvents="box-none">
+      <TouchableOpacity
+        style={[
+          styles.dpadBtn,
+          { width: "100%", height: "100%", borderRadius: 10 },
+          active === dir && styles.dpadActive,
+        ]}
+        onPressIn={() => {
+          // Fire on TOUCH-DOWN (Allen 2026-12-14, fix #1): onPress waits for
+          // finger lift, adding 50-150ms of perceived lag. Down-fire makes
+          // the D-pad feel instant, like the arcade.
+          setActive(dir);
+          onDir(dir);
+          // Haptic tap on every D-pad press (Allen 2026-12-14). Light impact
+          // = crisp arcade-button feel. No-op on iOS simulators / web; works
+          // on real Android + iOS devices in a native build (NOT in Expo Go).
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        }}
+        onPressOut={() => {
+          setTimeout(() => setActive(null), 120);
+        }}
+        activeOpacity={0.8}
+      >
+        <Text allowFontScaling={false} style={[styles.dpadArrow, { fontSize: Math.round(Math.min(zoneW, zoneH) * 0.3) }]}>{arrow[dir]}</Text>
+      </TouchableOpacity>
+    </View>
   );
 }
 
@@ -917,6 +1016,14 @@ const styles = StyleSheet.create({
   levelText: { color: C.pac, fontSize: 13, fontWeight: "700", letterSpacing: 1 },
   // 2. Viewport (aspect-locked board).
   board: { position: "relative", borderRadius: 4, borderWidth: 1.5, borderColor: C.wall, backgroundColor: "#000" },
+  // Fruit emoji overlay over the maze (native Text = crisp on iOS; SvgText blurs emoji).
+  // translate(-50%,-50%) centres the glyph on the fruit's grid cell.
+  fruitOverlay: {
+    position: "absolute",
+    transform: [{ translateX: "-50%" }, { translateY: "-50%" }],
+    textAlign: "center",
+    includeFontPadding: false,
+  },
   overlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.82)" },
   overlayText: { color: C.text, fontSize: 28, fontWeight: "900", letterSpacing: 3, marginBottom: 8 },
   overlaySub: { color: C.muted, fontSize: 13 },
@@ -943,19 +1050,24 @@ const styles = StyleSheet.create({
   levelIntro: { color: C.pac, fontSize: 24, fontWeight: "900", letterSpacing: 2 },
   readyText: { color: C.text, fontSize: 20, fontWeight: "900", letterSpacing: 4, marginTop: 12, backgroundColor: "#000", paddingHorizontal: 12, paddingVertical: 4 },
   // 3. Footer: two cross-shaped D-pads (left + right) with center info (lives, fruit, pellets).
-  footerZone: { flex: 1, width: "100%", alignItems: "center", justifyContent: "center", paddingBottom: 6, gap: 4 },
+  // Natural height (NOT flex:1): the board is capped to leave exactly this much
+  // room, so the footer must not grow/shrink — flex:1 was what let it overflow
+  // on tall boards (iPad, 2026-12-14).
+  footerZone: { width: "100%", alignItems: "center", justifyContent: "center", paddingBottom: 6, gap: 4 },
   footerRow1: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", width: "100%", paddingHorizontal: 4 },
-  // Cross-shaped D-pad grid (3x3, center empty)
-  dpadGrid: { width: 156, height: 156, justifyContent: "center" },
-  dpadRow: { flexDirection: "row", width: "100%", height: 48, alignItems: "center" },
-  dpadSpacer: { width: 52, height: 52 },
+  // Slim info row above the D-pad zones (lives · fruit · pellets). Moved out of
+  // the middle so the rectangle D-pad zones get the full width (Allen sketch v3).
+  infoRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, paddingVertical: 2 },
   // Center info: lives, fruit, pellet count
   centerInfo: { flex: 1, alignItems: "center", justifyContent: "center", gap: 4 },
   livesGroup: { flexDirection: "row", gap: 2 },
   fruit: { fontSize: 18 },
   pelletCount: { color: C.muted, fontSize: 12, fontWeight: "bold", textAlign: "center" },
   extraLifeText: { color: C.pac, fontSize: 24, fontWeight: "900", letterSpacing: 3, textShadowColor: "rgba(255,230,0,0.5)", textShadowRadius: 12 },
-  dpadBtn: { width: 52, height: 52, borderRadius: 12, backgroundColor: "#111", borderWidth: 1.5, borderColor: C.wall, alignItems: "center", justifyContent: "center" },
+  // D-pad button base (size/borderRadius set inline from the responsive dpadBtn).
+  // Max-size D-pad (Allen 2026-12-14): outlined buttons (border restored
+  // 2026-12-14 after Allen reviewed the borderless version).
+  dpadBtn: { backgroundColor: "#111", borderWidth: 1.5, borderColor: C.wall, alignItems: "center", justifyContent: "center" },
   dpadActive: { backgroundColor: "#3333ff33", borderColor: C.pac },
   dpadArrow: { color: C.pac, fontSize: 20, fontWeight: "900" },
 });

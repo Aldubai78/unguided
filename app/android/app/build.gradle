@@ -92,8 +92,8 @@ android {
         applicationId 'com.aldubai.opengym'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 6
-        versionName "1.0.6"
+        versionCode 14
+        versionName "1.1.0"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }
@@ -119,6 +119,20 @@ android {
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
             def enablePngCrunchInRelease = findProperty('android.enablePngCrunchInReleaseBuilds') ?: 'true'
             crunchPngs enablePngCrunchInRelease.toBoolean()
+            // ABI splits: AGP 9.1 dropped the implicit arm64 default, so
+            // assembleRelease ships a universal 4-ABI APK (~100 MB). ndk.abiFilters
+            // is ignored by AGP 9.1. This splits block (INSIDE buildTypes.release —
+            // at the android{} level Expo prebuild overrides it) produces a single
+            // lean arm64-v8a APK (~30 MB). Output: app-arm64-v8a-release.apk.
+            // See shipped/release-log.md 2026-12-05 17:55 for the original fix.
+            splits {
+                abi {
+                    enable true
+                    reset()
+                    include 'arm64-v8a'
+                    universalApk false
+                }
+            }
         }
     }
     packagingOptions {

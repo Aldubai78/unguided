@@ -78,7 +78,7 @@ const OG_TAGS: string[] = [
 const FEATURES: Feature[] = [
   { key: "workout", icon: "✍️", title: "Enter Workout", sub: "Lift, Weight, Notes, Date", dest: "Workout" },
   { key: "prs", icon: "🏆", title: "PRs", sub: "Your best lives here", dest: "PRs" },
-  { key: "history", icon: "📜", title: "History", sub: "Past workouts & notes", dest: "History" },
+  { key: "history", icon: "📜", title: "History", sub: "View or import past workouts", dest: "History" },
   { key: "calc", icon: "🧮", title: "Percentage Calculator", sub: "Because math is hard", dest: "Calc" },
   { key: "timer", icon: "⏱️", title: "Timer", sub: "Up, Down, Emom", dest: "Timer" },
   { key: "snake", icon: "🐍", title: "Snake", sub: "You're welcome", dest: "Snake" },
@@ -134,7 +134,7 @@ export default function OpenGymLanding({ navigation }: any) {
       if (consumeMantraPin()) {
         const eggStarted = getProgress() > 0 || getScaledFlag();
         if (eggStarted) {
-          setTag("stuck? double tap the 🦈 to reset the 🥚.");
+          setTag("stuck? double tap the 🦈 to reset the 🥚");
         } else {
           setTag("pause the snake at 30. the rest is up to you.");
         }

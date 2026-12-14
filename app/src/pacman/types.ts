@@ -37,6 +37,9 @@ export interface GameState {
   pacPrev: Position;
   pacDir: Direction;
   pacQueuedDir: Direction | null;
+  // Input buffer (Allen 2026-12-14): last N presses, newest first, so quick
+  // double-taps around a corner aren't swallowed by a single-slot buffer.
+  pacDirBuffer: Direction[];
   pacMouthOpen: boolean; // for animation
   // Ghosts
   ghosts: Ghost[];

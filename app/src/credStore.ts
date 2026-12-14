@@ -17,7 +17,12 @@
 // Backed by SecureStore (same layer as the session token) so it survives
 // sign-out and app restarts. Keyed by username (case-insensitive).
 import SecureStore from "./secureStore";
-import { hashPasswordAsync, verifyPasswordAsync } from "./authLocal";
+import {
+  hashPasswordAsync,
+  verifyPasswordAsync,
+  rehashToTarget,
+  ITERATIONS,
+} from "./authLocal";
 
 // saveChain: serialize all saveCredential() calls so the async 210k-iter hash
 // never runs two at once. A plain `void saveCredential(...)` in reauth() would
@@ -111,6 +116,49 @@ export async function hasCredential(username: string): Promise<boolean> {
 }
 
 /**
+ * Background hash-upgrade migration (Phase 5, Claude review #5).
+ *
+ * After a SUCCESSFUL sign-in, if the stored hash is older than the current
+ * target (ITERATIONS = 600k), re-hash the password at the target with a fresh
+ * salt and atomically replace the stored record. The user is ALREADY signed in
+ * when this runs — it never gates entry. If anything fails (hash error, vault
+ * read/write error), the OLD hash is kept and the upgrade simply retries on the
+ * next login. Returns true if the record was upgraded.
+ *
+ * NOTE: this needs the plaintext password, so it is only called from paths
+ * that legitimately hold it right after verification (offline sign-in, and the
+ * server reauth flow which already re-saves the credential at the target).
+ */
+export async function upgradeIfOutdated(
+  username: string,
+  password: string,
+): Promise<boolean> {
+  try {
+    const cred = await getCredential(username);
+    if (!cred) return false;
+    // Already at target? Nothing to do.
+    const parts = cred.passHash.split("$");
+    if (parts.length === 5 && parseInt(parts[1], 10) >= ITERATIONS) return false;
+    // Re-hash at the target with a fresh salt (byte-identical format).
+    const newHash = await rehashToTarget(password);
+    // Atomic replace: re-read the vault, update only this record, write back.
+    // If the record vanished meanwhile, skip rather than clobber.
+    const v = await readVault();
+    const key = norm(username);
+    const current = v[key];
+    if (!current) return false;
+    v[key] = { ...current, passHash: newHash };
+    await writeVault(v);
+    console.log(`[credStore] upgraded ${key} hash to ${ITERATIONS} iters`);
+    return true;
+  } catch (e) {
+    // Keep the old hash; retry next login. Never fatal.
+    console.warn("[credStore] hash upgrade failed (will retry next login)", e);
+    return false;
+  }
+}
+
+/**
  * LOCAL sign-in check (the ONLY thing sign-in does). Verify the typed password
  * against the stored hash. Returns the cached credential on success (so the
  * caller can restore the session), or null on unknown username / wrong password
@@ -133,5 +181,6 @@ export const credStore = {
   getCredential,
   hasCredential,
   verifyLocal,
+  upgradeIfOutdated,
 };
 export default credStore;

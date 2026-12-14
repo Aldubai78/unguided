@@ -54,6 +54,8 @@ export interface ChamberMessage {
   is_bot?: boolean;
   message: string;
   ts: string;
+  /** 🌋 Chaos easter egg: gold + 🌈🦄 rendering. Optional for backward compat. */
+  is_chaos?: boolean;
 }
 
 /** A system line (join / leave / persona-changed). */
@@ -102,7 +104,7 @@ export interface ChamberListenEvents {
  * Each entry maps the event name to the args it accepts.
  */
 export interface ChamberEmitEvents {
-  chamber_join: (payload: { persona: string; bot?: boolean }) => void;
+  chamber_join: (payload: { persona: string; bot?: boolean; user?: string }) => void;
   chamber_leave: (payload: Record<string, never>) => void;
   chamber_message: (payload: { message: string }) => void;
   chamber_typing: (payload: Record<string, never>) => void;
@@ -121,12 +123,14 @@ export interface ChamberSocket {
   raw: Socket<ChamberListenEvents, ChamberEmitEvents>;
   /** True after the server acknowledged the connection. */
   isConnected(): boolean;
-  /** Join the room as a persona. Emits chamber_join. */
-  join(persona: string, bot?: boolean): void;
+  /** Join the room as a persona. Emits chamber_join. `user` is the signed-in
+   *  gym username (optional) so the server can include it in the Telegram
+   *  join alert when the join comes from Unguided. */
+  join(persona: string, bot?: boolean, user?: string): void;
   /** Leave the room. Emits chamber_leave, then disconnects. */
   leave(): void;
   /** Send a chat message. Emits chamber_message_out. */
-  send(message: string): void;
+  send(message: string, isChaos?: boolean): void;
   /** Tell the room you're typing. Emits chamber_typing_out. */
   startTyping(): void;
   /** Tell the room you stopped typing. Emits chamber_stopped_typing_out. */
@@ -179,16 +183,20 @@ export async function connectChamber(
   return {
     raw: socket,
     isConnected: () => socket.connected,
-    join: (persona: string, bot?: boolean) => {
-      socket.emit("chamber_join", { persona, ...(bot ? { bot: true } : {}) });
+    join: (persona: string, bot?: boolean, user?: string) => {
+      socket.emit("chamber_join", {
+        persona,
+        ...(bot ? { bot: true } : {}),
+        ...(user ? { user } : {}),
+      });
     },
     leave: () => {
       socket.emit("chamber_leave", {});
       // Give the server a beat to process the leave, then drop.
       setTimeout(() => socket.disconnect(), 250);
     },
-    send: (message: string) => {
-      socket.emit("chamber_message", { message });
+    send: (message: string, isChaos?: boolean) => {
+      socket.emit("chamber_message", { message, ...(isChaos ? { is_chaos: true } : {}) });
     },
     startTyping: () => {
       socket.emit("chamber_typing", {});

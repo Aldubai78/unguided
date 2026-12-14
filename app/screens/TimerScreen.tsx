@@ -30,6 +30,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { useKeepAwake } from "expo-keep-awake";
 import { useTimer } from "../src/TimerContext";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import FreakConfirm, { FreakConfirmHandle } from "../components/FreakConfirm";
@@ -91,6 +92,10 @@ function clockMetrics(k: number) {
 
 export default function TimerScreen() {
   const navigation = useNavigation<any>();
+  // Keep the screen awake while the Timer is open (Allen 2026-12-14) — a timer
+  // that sleeps mid-set is useless. useKeepAwake() holds a wake lock for the
+  // lifetime of this mount and releases it automatically on unmount/navigate-away.
+  useKeepAwake();
   const t = useTimer();
   const insets = useSafeAreaInsets();
   const { width: screenW } = useWindowDimensions();

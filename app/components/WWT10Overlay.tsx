@@ -61,9 +61,13 @@ interface Props {
   scoreDigits?: number;
   /** Called when the modal is about to open (e.g. to pause the game). */
   onOpen?: () => void;
+  /** Called after a successful sync with the server's winning score (the
+   *  max of device + stored). The screen bumps its device-best up to this so
+   *  a fresh/lower device pulls the user's highest-ever score down. */
+  onScoreBump?: (winningScore: number) => void;
 }
 
-export default function WWT10Overlay({ score, diff, board = "snake", label = "WWT10", initialOpen = false, onClose, scoreDigits = 3, onOpen }: Props) {
+export default function WWT10Overlay({ score, diff, board = "snake", label = "WWT10", initialOpen = false, onClose, scoreDigits = 3, onOpen, onScoreBump }: Props) {
   const isPacman = board === "pacman";
   const [modalOpen, setModalOpen] = useState(initialOpen);
 
@@ -143,7 +147,7 @@ export default function WWT10Overlay({ score, diff, board = "snake", label = "WW
         title: "UPDATE LEADERBOARD",
         body: "Enter password to sync your score.",
         okText: "SUBMIT",
-        password: { label: "Password" },
+        password: { label: `Password for ${user?.username ?? ""}`, placeholder: "password" },
       });
       if (!res.ok || !res.password) {
         setSubmitting(false);
@@ -161,6 +165,10 @@ export default function WWT10Overlay({ score, diff, board = "snake", label = "WW
         : await api.submitScore({ diff, score });
       setData(result);
       writeCache(mid, boardKeyFor(diff), result);
+      // Best-of-both: the server kept the max of device + stored. If that's
+      // higher than this device's score, bump the device up so a fresh/lower
+      // device pulls the user's highest-ever score down (Allen, 2026-12-13).
+      if (result.my_score > score) onScoreBump?.(result.my_score);
       // S6.3: egg 5 — only on the snake board (rx/scaled), after a real sync.
       if (!isPacman) fireEgg5();
     } catch {
@@ -171,7 +179,7 @@ export default function WWT10Overlay({ score, diff, board = "snake", label = "WW
       setSubmitting(false);
       setConfirmOpen(false);
     }
-  }, [submitting, confirm, reauth, diff, score, mid, boardKeyFor, isPacman, fireEgg5]);
+  }, [submitting, confirm, reauth, diff, score, mid, boardKeyFor, isPacman, fireEgg5, onScoreBump]);
 
   // Re-read cache when member ID changes (e.g., sign-in / sign-out).
   React.useEffect(() => {
@@ -268,8 +276,8 @@ export default function WWT10Overlay({ score, diff, board = "snake", label = "WW
 
             {/* Update button */}
             <TouchableOpacity
-              style={[styles.updateBtn, (submitting || score === 0) && styles.updateBtnDisabled]}
-              disabled={submitting || score === 0}
+              style={[styles.updateBtn, submitting && styles.updateBtnDisabled]}
+              disabled={submitting}
               onPress={handleUpdate}
               testID="wwt10-update"
             >

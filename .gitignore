@@ -35,3 +35,7 @@ AuthKey_*
 *.key
 .env
 .env.*
+
+# local test APKs + native module build output
+*.apk
+app/modules/**/build/

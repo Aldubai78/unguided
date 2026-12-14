@@ -14,6 +14,10 @@ export default function SignInScreen() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [hint, setHint] = useState<string | null>(null);
+  // Whether the typed username is recognized on this device (cached cred).
+  // Drives button guidance: known → Sign In live / Register grayed + green
+  // "welcome back" message; unknown → Register live / Sign In grayed.
+  const [isKnown, setIsKnown] = useState(false);
   const insets = useSafeAreaInsets();
 
   // RN-idiomatic "submit" via Enter. RN Web can't be wrapped in a <form> without
@@ -31,16 +35,21 @@ export default function SignInScreen() {
     const u = username.trim();
     if (!u) {
       setHint(null);
+      setIsKnown(false);
       return;
     }
     void credStore
       .hasCredential(u)
       .then((has) => {
         if (!live) return;
-        setHint(has ? "known on this device — works offline" : null);
+        setIsKnown(has);
+        setHint(has ? "welcome back, sign in" : null);
       })
       .catch(() => {
-        if (live) setHint(null);
+        if (live) {
+          setHint(null);
+          setIsKnown(false);
+        }
       });
     return () => {
       live = false;
@@ -134,17 +143,17 @@ export default function SignInScreen() {
         {error ? <Text style={styles.error}>{error}</Text> : null}
 
         <TouchableOpacity
-          style={[styles.btn, !canSubmit && styles.btnDisabled]}
+          style={[styles.btn, (!isKnown || busy) && styles.btnDisabled]}
           onPress={onSignin}
-          disabled={!canSubmit}
+          disabled={!isKnown || busy}
           testID="signin-submit"
         >
           <Text style={styles.btnText}>{busy ? "Working…" : "Sign in"}</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.btn, styles.btnSecondary, !canSubmit && styles.btnDisabled]}
+          style={[styles.btn, (isKnown || busy) && styles.btnDisabled]}
           onPress={onRegister}
-          disabled={!canSubmit}
+          disabled={isKnown || busy}
           testID="signin-register"
         >
           <Text style={styles.btnText}>Register</Text>
@@ -172,9 +181,9 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   error: { color: "#f66", marginTop: 14, fontSize: 13 },
-  hint: { color: "#6c8", marginTop: 10, fontSize: 12, fontStyle: "italic" },
+  hint: { color: "#22C55E", marginTop: 10, fontSize: 13, fontWeight: "600" },
   btn: { marginTop: 22, backgroundColor: "#4af", borderRadius: 10, padding: 14, alignItems: "center" },
   btnSecondary: { marginTop: 10, backgroundColor: "#2a5a7a" },
-  btnDisabled: { backgroundColor: "#345" },
+  btnDisabled: { backgroundColor: "#232b33", opacity: 0.55 },
   btnText: { color: "#fff", fontSize: 16, fontWeight: "700" },
 });

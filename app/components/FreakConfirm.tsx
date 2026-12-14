@@ -36,6 +36,7 @@ import {
   Keyboard,
   Platform,
 } from "react-native";
+import * as Haptics from "expo-haptics";
 
 export interface FreakConfirmResult {
   /** true = user confirmed (or, in password mode, submitted a password). */
@@ -149,6 +150,10 @@ export default function FreakConfirm({
 
   const runShake = useCallback(() => {
     shake.setValue(0);
+    // Haptic buzz synced to the shake (Allen 2026-12-14): medium impact so
+    // the arm-shake reads as a physical "warning" nudge. No-op on web/sim;
+    // real devices in a native build only (NOT Expo Go).
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     // A short, decaying left-right nudge. Reads as the web "ogshake" in RN.
     Animated.sequence([
       Animated.timing(shake, { toValue: -9, duration: 70, useNativeDriver: true }),
@@ -246,7 +251,7 @@ export default function FreakConfirm({
       settle({ ok: true }); // second tap -> fire
       return;
     }
-    setArmed(true); // first tap -> arm + shake
+    setArmed(true); // first tap -> arm + shake (+ haptic via runShake)
     runShake();
   }, [singleTap, armed, settle, runShake]);
 

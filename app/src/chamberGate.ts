@@ -116,10 +116,26 @@ export async function mintGateToken(): Promise<string> {
   return getGateToken();
 }
 
+/**
+ * THE chamber test — matching call-shape with src/authVerify.ts so all four
+ * server-connect paths read the same way. IMPORTANT: the chamber is NOT on the
+ * gym-password path. It is Storm-PASSPHRASE-gated (a different secret on a
+ * different server), so this verifies the passphrase, not the gym password.
+ * There is no username here — the chamber has no per-user identity; access is
+ * "anyone holding the Storm passphrase." Returns the gate token on success,
+ * throws on wrong/missing passphrase or transport failure (same errors as
+ * getGateToken). This is a thin, shape-matching wrapper over getGateToken —
+ * the token caching / dedup / rotation logic is unchanged.
+ */
+export async function verifyForChamber(): Promise<string> {
+  return getGateToken();
+}
+
 export const chamberGate = {
   getGateToken,
   mintGateToken,
   clearGateToken,
   setPassphrase,
+  verifyForChamber,
 };
 export default chamberGate;

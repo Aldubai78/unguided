@@ -14,6 +14,7 @@ import { getBoundMemberId } from "./pacmanProgress";
 import { tokenStore, hasSeenUser, markSeenUser } from "./tokenStore";
 import { setFirstSignInPinned, bindMember } from "./pacmanProgress";
 import { credStore } from "./credStore";
+import { authVerify } from "./authVerify";
 import { clearMember as clearLeaderboardCache } from "./leaderboardCache";
 import { isNetworkFailure, ApiError } from "./api";
 
@@ -196,19 +197,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setBusy(true);
       setError(null);
       try {
-        // LOCAL ONLY — never touches the server. Check the typed password
-        // against this device's credential vault (salted PBKDF2 hash).
-        const cred = await credStore.verifyLocal(username, password);
-        if (!cred) {
-          throw new Error("incorrect username or password");
-        }
-        const userIn: User = {
-          id: 0,
-          username: cred.username,
-          role: "member",
-          member_id: cred.member_id,
-          display_name: cred.display_name ?? cred.username,
-        };
+        // THE canonical local test (src/authVerify.ts). LOCAL ONLY — never
+        // touches the server. Verifies the typed password against this device's
+        // credential vault (salted PBKDF2, 600k target).
+        const { cred, user: userIn } = await authVerify.verifyForSignIn(
+          username,
+          password,
+        );
 
         // 100% LOCAL: the local verify above is the whole gate. Restore the
         // cached token exactly as stored — NO server call at sign-in. A stale or
@@ -217,6 +212,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // fresh token. That keeps sign-in genuinely offline-capable.
         if (userIn.member_id != null) bindMember(userIn.member_id);
         await commitSignIn(userIn, cred.token);
+        // Phase 5 migration: user is ALREADY signed in. Fire the background 600k
+        // hash upgrade (non-gating; failures keep the old hash, retry next login).
+        authVerify.upgradeHashInBackground(username, password);
         setBusy(false);
         return true;
       } catch (e) {
@@ -301,22 +299,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (username: string, password: string) => {
       setBusy(true);
       try {
-        const res = await api.signin(username, password);
-        if (!res || !res.token || !res.user) {
-          throw new Error("server returned no session — try again");
-        }
+        // THE canonical server test (src/authVerify.ts). Mints a fresh session
+        // token via api.signin. WWT10 + Backup/Restore ride this path.
+        const { res } = await authVerify.verifyForServer(api, username, password);
         if (res.user.member_id != null) bindMember(res.user.member_id);
         await commitSignIn(res.user, res.token);
-        // Bug 2 fix: the offline credential vault's passHash is a 210k-iter
-        // PBKDF2. It no longer GATES entering the chamber — run it in the
-        // background so `ok` resolves as soon as the session is live. It's
-        // also async-yielded now (src/pbkdf2.ts), so even the background pass
-        // won't freeze the descent animation or the chamber screen. If the app
-        // is killed mid-hash the vault keeps the previous hash — harmless
-        // (it's a cache of server-verified creds; next successful action
-        // rewrites it).
-        void credStore
-          .saveCredential(res.user, res.token, password)
+        // Persist the refreshed credential into the offline vault in the
+        // BACKGROUND (Bug 2 fix): it no longer GATES entering the chamber, so
+        // `ok` resolves as soon as the session is live. If the app is killed
+        // mid-hash the vault keeps the previous hash — harmless (a cache of
+        // server-verified creds; the next successful action rewrites it).
+        void authVerify
+          .persistServerCredential(res.user, res.token, password)
           .catch(() => {
             /* best-effort offline-cache refresh; non-fatal */
           });

@@ -21,7 +21,8 @@
     "production": {
       "ios": {
         "appleTeamId": "FU4B945X9A",
-        "appleId": "allenhodge78@gmail.com"
+        "appleId": "allenhodge78@gmail.com",
+        "ascAppId": "6844205874"
       }
     }
   }

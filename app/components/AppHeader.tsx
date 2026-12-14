@@ -148,7 +148,7 @@ export default function AppHeader({ navigation, route }: NativeStackHeaderProps)
         title: "🚀 Chamber of Chaos",
         body: "Enter your password to enter the chamber.",
         okText: "🚀 Enter",
-        password: { label: `Password for ${user.username}`, placeholder: "your password" },
+        password: { label: `Password for ${user.username}`, placeholder: "password" },
       });
       if (!res.ok || !res.password) return; // cancelled -> stay put
       // 3) Start reauth IMMEDIATELY (before the overlay opens).

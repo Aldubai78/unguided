@@ -16,6 +16,7 @@
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, useWindowDimensions } from "react-native";
 import { Svg, Rect } from "react-native-svg";
+import * as Haptics from "expo-haptics";
 import {
   COLS,
   ROWS,
@@ -284,6 +285,10 @@ export default function SnakeScreen({ navigation }: any) {
   // --- inputs ----------------------------------------------------------------
   const press = useCallback((dir: TurnInput) => {
     initAudio(); // unlock Web Audio on first gesture
+    // Haptic tap on every steer press (Allen 2026-12-14): light impact, same
+    // feel as the Pac-Man D-pad. No-op on web/simulators; works on real
+    // devices in a native build (NOT in Expo Go).
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     // The L/R buttons are only "live" while the snake is actually playing. A
     // steer during the welcome gate, the 3-2-1 countdown, pause, or game-over
     // would otherwise aim the snake for the next launch — no-op unless playing.
@@ -439,6 +444,7 @@ export default function SnakeScreen({ navigation }: any) {
             label="TOP"
             initialOpen
             onClose={() => setShowWWT10(false)}
+            onScoreBump={saveHigh}
           />
         ) : (
           <TouchableOpacity
@@ -569,7 +575,7 @@ export default function SnakeScreen({ navigation }: any) {
       <View style={styles.controls}>
         <TouchableOpacity
           style={[styles.dirBtn, { flex: 1 }]}
-          onPress={() => press("left")}
+          onPressIn={() => press("left")}
           activeOpacity={0.7}
           testID="snake-left"
         >
@@ -579,7 +585,7 @@ export default function SnakeScreen({ navigation }: any) {
         <View style={styles.ctrlGap} />
         <TouchableOpacity
           style={[styles.dirBtn, { flex: 1 }]}
-          onPress={() => press("right")}
+          onPressIn={() => press("right")}
           activeOpacity={0.7}
           testID="snake-right"
         >
