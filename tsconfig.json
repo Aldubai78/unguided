@@ -12,6 +12,11 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
+    "baseUrl": ".",
+    "paths": {
+      "react-native": ["./test/fakes/react-native.ts"],
+      "expo-sqlite": ["./test/fakes/expo-sqlite.ts"]
+    },
     "noEmit": true,
     "isolatedModules": true
   },
