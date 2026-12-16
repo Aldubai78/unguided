@@ -3,8 +3,12 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "lib": ["ES2022"],
-    "types": ["node"],
+    "lib": [
+      "ES2022"
+    ],
+    "types": [
+      "node"
+    ],
     "strict": true,
     "noUncheckedIndexedAccess": false,
     "exactOptionalPropertyTypes": true,
@@ -14,12 +18,25 @@
     "resolveJsonModule": true,
     "baseUrl": ".",
     "paths": {
-      "react-native": ["./native/react-native.ts"],
-      "expo-sqlite": ["./native/expo-sqlite.ts"]
+      "react-native": [
+        "./native/react-native.ts"
+      ],
+      "expo-sqlite": [
+        "./native/expo-sqlite.ts"
+      ],
+      "expo-secure-store": [
+        "./native/expo-secure-store.ts"
+      ]
     },
     "noEmit": true,
     "isolatedModules": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts"],
-  "exclude": ["node_modules", "dist"]
+  "include": [
+    "src/**/*.ts",
+    "test/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist"
+  ]
 }
