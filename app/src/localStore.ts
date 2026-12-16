@@ -412,26 +412,52 @@ export function deleteLogs(memberId: number, ids: number[]): void {
   }
 }
 
-/** Counts for UI display (e.g. Profile page: "484 logs · 22 PRs on device"). */
+/**
+ * Counts for UI display (e.g. Profile page: "484 logs · 22 PRs on device").
+ * Member-scoped: only the SIGNED-IN member's rows are counted (same pattern as
+ * listLogs/listPrs — read all, filter in JS by member_id). Zero when nobody is
+ * signed in: the device may hold other members' rows.
+ */
 export function counts(): { logs: number; prs: number } {
+  const mid = _boundMemberId();
+  if (mid == null) return { logs: 0, prs: 0 };
   return {
-    logs: db.getAllSync<Row>("SELECT * FROM workout_logs").length,
-    prs: db.getAllSync<Row>("SELECT * FROM prs").length,
+    logs: db
+      .getAllSync<Row>("SELECT * FROM workout_logs")
+      .filter((r) => Number(r.member_id) === mid).length,
+    prs: db
+      .getAllSync<Row>("SELECT * FROM prs")
+      .filter((r) => Number(r.member_id) === mid).length,
   };
 }
 
 /**
  * Latest N workout logs, most-recent-first (by completed_at, then id desc).
  * The OpenGym landing's "Last 10 sessions" card (Phase 3.0 S2).
+ * Member-scoped: only the SIGNED-IN member's logs (same pattern as listLogs —
+ * read all, filter in JS by member_id). Empty when nobody is signed in.
  */
 export function latestLogs(n = 10): WorkoutLog[] {
-  const logs = toSyncPayload().logs;
-  return [...logs]
-    .sort((a, b) => {
-      const t = String(b.completed_at).localeCompare(String(a.completed_at));
-      return t !== 0 ? t : 0;
-    })
-    .slice(0, n);
+  const mid = _boundMemberId();
+  if (mid == null) return [];
+  const raw = db.getAllSync<Row>("SELECT * FROM workout_logs");
+  const logs: WorkoutLog[] = raw
+    .filter((r) => Number(r.member_id) === mid)
+    .map((r) => ({
+      id: r.id != null ? Number(r.id) : undefined,
+      member_id: Number(r.member_id),
+      entry_id: (r.entry_id as string) ?? null,
+      wod_id: (r.wod_id as string) ?? null,
+      completed_at: r.completed_at as string,
+      details: parseDetails(r.details),
+      notes: (r.notes as string) ?? null,
+      total_score: r.total_score != null ? Number(r.total_score) : 0,
+    }));
+  logs.sort((a, b) => {
+    const t = String(b.completed_at).localeCompare(String(a.completed_at));
+    return t !== 0 ? t : 0;
+  });
+  return logs.slice(0, n);
 }
 
 /**
