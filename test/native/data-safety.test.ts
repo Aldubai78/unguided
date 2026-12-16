@@ -425,3 +425,14 @@ test("(10) every api.ts request sends X-Unguided-Client: 2", async () => {
     );
   }
 });
+
+test("(7b) one member cannot delete another member's log or PR", () => {
+  resetTables();
+  seedLog(1, B, '[{"lift":"B1"}]');
+  seedPr(1, B);
+  bindMember(A);
+  localStore.deleteLogs(A, [1]);
+  localStore.deletePrs(A, [1]);
+  assert.equal(snapshot("workout_logs").length, 1);
+  assert.equal(snapshot("prs").length, 1);
+});
