@@ -90,6 +90,7 @@ export class AppApi {
   private headers(extra: Record<string, string> = {}): Record<string, string> {
     const h: Record<string, string> = {
       "Content-Type": "application/json",
+      "X-Unguided-Client": "2",
       ...extra,
     };
     if (this.token) h["X-Gym-Token"] = this.token;
@@ -190,7 +191,10 @@ export class AppApi {
     try {
       const res = await fetch(`${this.base}/api/chamber/state`, {
         method: "GET",
-        headers: { Accept: "application/json" },
+        headers: {
+          Accept: "application/json",
+          "X-Unguided-Client": "2",
+        },
         signal: ctrl.signal,
       });
       if (!res.ok) {
