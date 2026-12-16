@@ -121,14 +121,39 @@ export function loadFromPull(p: PullResult): void {
   }
 }
 
-/** Full-adopt: wipe both tables, then insert the app's complete dataset. */
+/**
+ * Full-adopt, MEMBER-SCOPED and transactional: inside one
+ * BEGIN IMMEDIATE/COMMIT transaction, delete ONLY the signed-in member's rows
+ * and insert the pulled dataset. A failure anywhere rolls the whole thing
+ * back, so a bad row halfway can never leave the phone partly empty — for any
+ * member. Throws when nobody is signed in: an unscoped replace would delete
+ * every member's rows (the old wipe()-then-insert bug).
+ */
 export function replace(payload: DatasetPayload): void {
-  wipe();
-  for (const log of payload.logs) upsertLog(log);
-  for (const pr of payload.prs) upsertPr(pr);
+  const mid = _boundMemberId();
+  if (mid == null) {
+    throw new Error(
+      "replace(): no member bound — refusing to replace (would wipe every member's rows)",
+    );
+  }
+  db.execSync("BEGIN IMMEDIATE");
+  try {
+    db.runSync("DELETE FROM workout_logs WHERE member_id = ?", [mid]);
+    db.runSync("DELETE FROM prs WHERE member_id = ?", [mid]);
+    for (const log of payload.logs) upsertLog(log);
+    for (const pr of payload.prs) upsertPr(pr);
+    db.execSync("COMMIT");
+  } catch (e) {
+    try { db.execSync("ROLLBACK"); } catch { /* keep the original error */ }
+    throw e;
+  }
 }
 
-/** Wipe the local dataset (both tables). */
+/**
+ * Wipe the local dataset (both tables, ALL members). Exported for
+ * compatibility — NOTHING in the app calls this anymore (it destroyed other
+ * members' rows on every Restore / first sign-in).
+ */
 export function wipe(): void {
   db.runSync("DELETE FROM workout_logs");
   db.runSync("DELETE FROM prs");
@@ -160,13 +185,31 @@ export function wipeMemberKeys(memberId: number): void {
   } catch {}
 }
 
+/** True when `id` is already used in the given table (local id is PRIMARY KEY). */
+function idTaken(table: "workout_logs" | "prs", id: number): boolean {
+  return db.getAllSync<Row>(`SELECT id FROM ${table} WHERE id = ?`, [id]).length > 0;
+}
+
+/**
+ * Normalize a details value to exactly ONE layer before storing.
+ * GET /app/pull returns `details` as JSON TEXT, not an array; the old code
+ * JSON.stringify'd that text, adding a layer on every Restore. Decode text
+ * once (parseDetails unwraps nested encodings) so the stored details always
+ * hold exactly one layer; arrays pass through unchanged.
+ */
+function normalizeDetails(details: unknown): unknown[] {
+  if (typeof details === "string") return parseDetails(details);
+  return Array.isArray(details) ? details : [];
+}
+
 function upsertLog(log: WorkoutLog): void {
-  // details is an array; the shim stores raw values, so JSON-encode it the same
-  // way the server does (db.json_dumps) so it round-trips as a string.
   // Assign a local id so the row is selectable for delete (HistoryScreen
   // requires log.id != null to render its checkbox), same as upsertPr.
-  // Server-restored logs carry no local id, so give them a guaranteed-unique one.
-  const id = log.id != null ? Number(log.id) : uniqueId();
+  // Pulled rows carry the SERVER's id; the local id is PRIMARY KEY, so a
+  // pulled id can clash with another member's kept row — on clash, take a
+  // fresh local id instead of failing (or clobbering) the other member's row.
+  let id = log.id != null ? Number(log.id) : uniqueId();
+  if (idTaken("workout_logs", id)) id = uniqueId();
   db.runSync(
     "INSERT INTO workout_logs (id, member_id, entry_id, wod_id, completed_at, details, notes, total_score) VALUES (?,?,?,?,?,?,?,?)",
     [
@@ -175,7 +218,7 @@ function upsertLog(log: WorkoutLog): void {
       log.entry_id ?? null,
       log.wod_id ?? null,
       log.completed_at,
-      JSON.stringify(log.details ?? []),
+      JSON.stringify(normalizeDetails(log.details)),
       log.notes ?? null,
       log.total_score ?? 0,
     ],
@@ -184,10 +227,12 @@ function upsertLog(log: WorkoutLog): void {
 
 function upsertPr(pr: Pr): void {
   // Assign a local id so the row is selectable for delete (PRsScreen requires
-  // pr.id != null to render its checkbox). Server-restored PRs carry no local
-  // id, so give them a guaranteed-unique one (uniqueId(), not raw Date.now()
-  // which collides across a restore loop).
-  const id = pr.id != null ? Number(pr.id) : uniqueId();
+  // pr.id != null to render its checkbox). Pulled rows carry the SERVER's id;
+  // the local id is PRIMARY KEY, so on a clash with another member's kept row
+  // take a fresh local id (uniqueId(), not raw Date.now() which collides
+  // across a restore loop).
+  let id = pr.id != null ? Number(pr.id) : uniqueId();
+  if (idTaken("prs", id)) id = uniqueId();
   db.runSync(
     "INSERT INTO prs (id, member_id, lift, weight, time_value, achieved_at, entry_id) VALUES (?,?,?,?,?,?,?)",
     [
@@ -211,8 +256,22 @@ export function wipeForUser(memberId: number): void {
 }
 
 export function toSyncPayload(): SyncPayload {
-  const logsRaw = db.getAllSync<Row>("SELECT * FROM workout_logs");
-  const prsRaw = db.getAllSync<Row>("SELECT * FROM prs");
+  // MEMBER-SCOPED: the server files everything it receives under the uploader,
+  // so sending every member's rows corrupts the other members' backups. Only
+  // the signed-in member's logs/PRs may go out. Throws when nobody is signed
+  // in: an empty set would read as "this member deleted everything".
+  const bound = _boundMemberId();
+  if (bound == null) {
+    throw new Error(
+      "toSyncPayload(): no member bound — refusing to send an empty dataset",
+    );
+  }
+  const logsRaw = db
+    .getAllSync<Row>("SELECT * FROM workout_logs")
+    .filter((r) => Number(r.member_id) === bound);
+  const prsRaw = db
+    .getAllSync<Row>("SELECT * FROM prs")
+    .filter((r) => Number(r.member_id) === bound);
 
   const logs: WorkoutLog[] = logsRaw.map((r) => ({
     member_id: Number(r.member_id),
@@ -241,7 +300,7 @@ export function toSyncPayload(): SyncPayload {
   // sends the complete 10, so the backup is the full snapshot.)
   const gs: Record<string, number | string> = {};
   try {
-    const mid = _boundMemberId();
+    const mid = bound;
     if (mid != null) {
       const num = (lsKey: string) => parseInt(localStorage.getItem(lsKey) || "0", 10) || 0;
       const str = (lsKey: string, fallback: string) => localStorage.getItem(lsKey) ?? fallback;
@@ -267,14 +326,15 @@ export function toSyncPayload(): SyncPayload {
 
 function parseDetails(raw: unknown): unknown[] {
   // The 8002 `/app/pull` path stores `details` as a JSON string, and some legacy
-  // rows are DOUBLE-encoded: the column holds the string "[]" (or a JSON-encoded
-  // array) wrapped in *another* JSON string, i.e. "[\"[]\"]". A single JSON.parse
-  // on that yields the string "[]" (not an array), so we must keep decoding until
-  // the value is no longer a string. Cap the loop at 5 to avoid any pathological
-  // self-referencing input; a real `[{...}]` payload resolves in one pass.
+  // rows are MULTI-encoded (wrapped in further JSON strings by old delete bugs).
+  // A single JSON.parse on that yields the string "[]" (not an array), so keep
+  // decoding until the value is no longer a string. NO cap: every JSON.parse of
+  // a string strips at least the surrounding quotes, so the text strictly
+  // shortens each pass — the loop always ends. Invalid JSON returns [] without
+  // throwing (the data stays untouched in the column).
   let v: unknown = raw;
-  for (let i = 0; i < 5 && typeof v === "string"; i++) {
-    const s = (v as string).trim();
+  while (typeof v === "string") {
+    const s = v.trim();
     if (s === "") return [];
     try {
       v = JSON.parse(s);
@@ -336,33 +396,24 @@ export function insertPr(opts: {
 }
 
 /**
- * Delete PRs by id for a member. Full-adopt pattern (the shim can't do
- * WHERE id IN (...) on arbitrary tables): read all, filter out the targets,
- * wipe, re-insert survivors. Same "deletions propagate for free" model as
- * the rest of the store.
+ * Delete PRs by id FOR ONE MEMBER, as a single transactional scoped DELETE.
+ * The old wipe-then-reinsert rewrote every survivor; a scoped DELETE leaves
+ * all other rows byte-for-byte untouched, and ROLLBACK restores the table if
+ * anything fails.
  */
 export function deletePrs(memberId: number, ids: number[]): void {
   if (ids.length === 0) return;
-  const idSet = new Set(ids);
-  const raw = db.getAllSync<Row>("SELECT * FROM prs");
-  const survivors = raw.filter(
-    (r) => !(Number(r.member_id) === memberId && r.id != null && idSet.has(Number(r.id))),
-  );
-  // Wipe the prs table, re-insert survivors.
-  db.runSync("DELETE FROM prs");
-  for (const r of survivors) {
+  const ph = ids.map(() => "?").join(", ");
+  db.execSync("BEGIN IMMEDIATE");
+  try {
     db.runSync(
-      "INSERT INTO prs (id, member_id, lift, weight, time_value, achieved_at, entry_id) VALUES (?,?,?,?,?,?,?)",
-      [
-        Number(r.id ?? 0),
-        Number(r.member_id),
-        String(r.lift ?? ""),
-        r.weight != null ? Number(r.weight) : null,
-        r.time_value != null ? Number(r.time_value) : null,
-        String(r.achieved_at ?? ""),
-        r.entry_id != null ? String(r.entry_id) : null,
-      ],
+      `DELETE FROM prs WHERE member_id = ? AND id IN (${ph})`,
+      [memberId, ...ids],
     );
+    db.execSync("COMMIT");
+  } catch (e) {
+    try { db.execSync("ROLLBACK"); } catch { /* keep the original error */ }
+    throw e;
   }
 }
 
@@ -390,32 +441,24 @@ export function listLogs(memberId: number): WorkoutLog[] {
 }
 
 /**
- * Delete workout logs by id for a member (S5 History). Full-adopt pattern (the
- * shim can't do WHERE id IN (...)): read all, filter out the targets, wipe,
- * re-insert survivors. Same "deletions propagate for free" model as deletePrs.
+ * Delete workout logs by id FOR ONE MEMBER (S5 History), as a single
+ * transactional scoped DELETE — no wipe/reinsert, so no other row (A's or
+ * B's) is ever rewritten and no JSON.stringify layer is added to existing
+ * details text. ROLLBACK on error leaves the table exactly as before.
  */
 export function deleteLogs(memberId: number, ids: number[]): void {
   if (ids.length === 0) return;
-  const idSet = new Set(ids);
-  const raw = db.getAllSync<Row>("SELECT * FROM workout_logs");
-  const survivors = raw.filter(
-    (r) => !(Number(r.member_id) === memberId && r.id != null && idSet.has(Number(r.id))),
-  );
-  db.runSync("DELETE FROM workout_logs");
-  for (const r of survivors) {
+  const ph = ids.map(() => "?").join(", ");
+  db.execSync("BEGIN IMMEDIATE");
+  try {
     db.runSync(
-      "INSERT INTO workout_logs (id, member_id, entry_id, wod_id, completed_at, details, notes, total_score) VALUES (?,?,?,?,?,?,?,?)",
-      [
-        Number(r.id ?? 0),
-        Number(r.member_id),
-        r.entry_id != null ? String(r.entry_id) : null,
-        r.wod_id != null ? String(r.wod_id) : null,
-        String(r.completed_at ?? ""),
-        r.details != null ? JSON.stringify(r.details) : "[]",
-        r.notes != null ? String(r.notes) : null,
-        r.total_score != null ? Number(r.total_score) : 0,
-      ],
+      `DELETE FROM workout_logs WHERE member_id = ? AND id IN (${ph})`,
+      [memberId, ...ids],
     );
+    db.execSync("COMMIT");
+  } catch (e) {
+    try { db.execSync("ROLLBACK"); } catch { /* keep the original error */ }
+    throw e;
   }
 }
 
