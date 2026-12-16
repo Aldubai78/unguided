@@ -47,6 +47,13 @@ type Row = Record<string, unknown>;
 
 const db = openDatabaseSync(DB_NAME);
 
+/**
+ * Raw DB handle for tests ONLY (native data-safety suite): lets the tests seed
+ * specific ids / raw details text and snapshot tables byte-for-byte. App code
+ * must not use this.
+ */
+export const __dbForTests = db;
+
 // Native SQLite needs an explicit schema (the web shim pre-defines tables in
 // its constructor, so web never hits this). Runs once per DB lifetime.
 if (Platform.OS !== "web") {
