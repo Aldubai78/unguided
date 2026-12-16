@@ -160,6 +160,16 @@ class WebStore {
     } else if (/WHERE\s+uuid\s*=\s*\?/i.test(sql)) {
       const wid = vals[vals.length - 1];
       this.tables[table] = rows.filter((r) => r.uuid !== wid);
+    } else if (/\bWHERE\b/i.test(sql)) {
+      // Member-scoped deletes from localStore: WHERE member_id = ? [AND id IN (?, ...)].
+      // Anything else must throw: ignoring a WHERE would clear the whole table.
+      const m = sql.match(/WHERE\s+member_id\s*=\s*\?(\s+AND\s+id\s+IN\s*\([\s?,]*\))?\s*;?\s*$/i);
+      if (!m) throw new Error(`web store: unsupported DELETE: ${sql}`);
+      const mid = Number(vals[0]);
+      const ids = m[1] ? new Set(vals.slice(1).map(Number)) : null;
+      this.tables[table] = rows.filter(
+        (r) => !(Number(r.member_id) === mid && (ids === null || ids.has(Number(r.id)))),
+      );
     } else {
       // Bare DELETE FROM <table> (no WHERE) — clear the whole table. Matches real
       // SQLite semantics; required so localStore.wipe() actually empties the tables
