@@ -64,6 +64,12 @@ export interface FreakConfirmOpts {
    * default (two-tap: tap 1 arms + shakes, tap 2 fires) is for destructive acts.
    */
   singleTap?: boolean;
+  /**
+   * Hide the "No, cancel" ghost button. Informational modals (CHECK-IN FAILED,
+   * CAN'T REACH THE SERVER, SERVER CHECK FAILED): OK is the only sensible
+   * action — cancel does the same thing (Allen 13:49). Default false.
+   */
+  hideCancel?: boolean;
   /** Emoji above the title. Random if omitted. */
   emoji?: string;
   /**
@@ -119,6 +125,8 @@ export default function FreakConfirm({
   const [okText, setOkText] = useState("🔥 Yes, do it");
   // singleTap: fire on the first press (no arm-and-shake). Non-destructive gates.
   const [singleTap, setSingleTap] = useState(false);
+  // hideCancel: informational modals render OK-only (no ghost cancel).
+  const [hideCancel, setHideCancel] = useState(false);
   // Password-mode state (single + multi).
   const [pwMode, setPwMode] = useState(false);
   const [pwLabel, setPwLabel] = useState("");
@@ -176,6 +184,7 @@ export default function FreakConfirm({
         setOkText(opts.okText || "🔥 Yes, do it");
         setArmed(false);
         setSingleTap(!!opts.singleTap);
+        setHideCancel(!!opts.hideCancel);
         setPwMode(!!opts.password);
         setPwLabel(opts.password?.label ?? "");
         setPwPlaceholder(opts.password?.placeholder ?? "password");
@@ -359,9 +368,11 @@ export default function FreakConfirm({
             </View>
           ) : (
             <View style={styles.btnrow}>
-              <TouchableOpacity style={[styles.btn, styles.ghost]} onPress={() => settle({ ok: false })}>
-                <Text style={[styles.btnText, styles.ghostText]}>🏃 No, cancel</Text>
-              </TouchableOpacity>
+              {!hideCancel && (
+                <TouchableOpacity style={[styles.btn, styles.ghost]} onPress={() => settle({ ok: false })}>
+                  <Text style={[styles.btnText, styles.ghostText]}>🏃 No, cancel</Text>
+                </TouchableOpacity>
+              )}
               <TouchableOpacity
                 style={[
                   styles.btn,
