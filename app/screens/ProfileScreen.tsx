@@ -47,6 +47,19 @@ export default function ProfileScreen() {
     }
   };
 
+  // Failed server check-in (wrong password / server unreachable): reauth()
+  // THROWS, and the password modal has already closed — without this the
+  // failure dies as an unhandled rejection (the silent-fail bug Allen caught
+  // 2026-12-17). Surface it in-flow, matching preflightServer's error-modals.
+  const showCheckInFailed = async (e: unknown) => {
+    await freak?.open({
+      title: "CHECK-IN FAILED",
+      body: `${e instanceof Error ? e.message : "Unknown error"}.\n\nYour data is safe — nothing was sent or changed. Try again from Profile.`,
+      okText: "OK",
+      emoji: "🔐",
+    });
+  };
+
   // Check-in flow: password modal (same pattern as runSync's SESSION EXPIRED)
   // -> reauth mints + persists a fresh server token. Returns true on success.
   const checkInToServer = async (action: string): Promise<boolean> => {
@@ -59,8 +72,15 @@ export default function ProfileScreen() {
       emoji: "🔐",
       password: { label: `Password for ${username}`, placeholder: "your password" },
     });
-    if (!res.ok || !res.password) return false;
-    return reauth(username, res.password);
+    if (!res.ok || !res.password) return false; // cancelled — silence is correct
+    try {
+      return await reauth(username, res.password);
+    } catch (e) {
+      // reauth THROWS on failure ("incorrect username or password" /
+      // "server not available") — never let it die as an unhandled rejection.
+      await showCheckInFailed(e);
+      return false;
+    }
   };
 
   // Shared pre-flight: probe the server, recover from not-checked-in /
@@ -122,8 +142,14 @@ export default function ProfileScreen() {
         password: { label: `Password for ${username}`, placeholder: "your password" },
       });
       if (!res.ok || !res.password) return; // cancelled
-      const ok = await reauth(username, res.password);
-      if (!ok) return; // wrong password / offline — status already shown
+      try {
+        await reauth(username, res.password);
+      } catch (e) {
+        // Same silent-fail guard as checkInToServer: reauth throws on wrong
+        // password / unreachable server; surface it instead of dying silently.
+        await showCheckInFailed(e);
+        return; // no fresh token — do NOT retry the action
+      }
       try {
         const msg = await action(); // retry now that we have a fresh token
         if (msg) setDoneMsg(msg);
