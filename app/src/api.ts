@@ -14,6 +14,7 @@ import { debug } from "./debugLog";
 import type {
   SigninResult,
   PullResult,
+  BackupStats,
   SyncPayload,
   SyncResult,
   User,
@@ -242,6 +243,11 @@ export class AppApi {
   /** Pull the full dataset (auto-run after a successful signin). */
   async pull(): Promise<PullResult> {
     return this.request<PullResult>("GET", "/app/pull");
+  }
+
+  /** Read-only server-side counts for the backup/restore confirm modals. */
+  async backupStats(): Promise<BackupStats> {
+    return this.request<BackupStats>("GET", "/app/backup-stats");
   }
 
   /** Full-adopt: the app's COMPLETE dataset replaces the server's copy. */

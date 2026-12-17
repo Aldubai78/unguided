@@ -61,6 +61,14 @@ export interface PullResult {
   pulled_at: string;
 }
 
+/** Response for GET /app/backup-stats — read-only server-side counts
+ *  shown on the backup/restore confirmation modals. */
+export interface BackupStats {
+  logs: number;
+  prs: number;
+  counted_at: string;
+}
+
 /** Body for POST /app/sync — the app's COMPLETE dataset (full-adopt). */
 export interface SyncPayload {
   logs: WorkoutLog[];

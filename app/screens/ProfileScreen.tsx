@@ -30,12 +30,25 @@ export default function ProfileScreen() {
   // delete SUCCEEDS. One "OK" button; closes and stays on Profile.
   const [doneMsg, setDoneMsg] = useState<string | null>(null);
 
+  // Server-side counts for the backup/restore confirmations (read-only
+  // /app/backup-stats). Fetched fresh each time a modal is about to open;
+  // any failure degrades to an "unavailable" line — the modal still opens.
+  const fetchServerCounts = async (): Promise<string> => {
+    try {
+      const s = await api.backupStats();
+      return `The server holds ${s.logs} logs · ${s.prs} PRs.`;
+    } catch {
+      return "Server count unavailable — check your connection.";
+    }
+  };
+
   // BACK UP: push — the phone's COMPLETE dataset REPLACES the server copy.
   const onBackup = async () => {
     if (!freak) return;
+    const serverLine = await fetchServerCounts();
     const res = await freak.open({
       title: "BACK UP YOUR DATA?",
-      body: `This REPLACES the server's backup with your phone's data. Anything on the server that isn't on your phone gets deleted.\n\nYour phone currently holds ${counts.logs} logs · ${counts.prs} PRs.`,
+      body: `This REPLACES the server's backup with your phone's data. Anything on the server that isn't on your phone gets deleted.\n\nYour phone holds ${counts.logs} logs · ${counts.prs} PRs.\n${serverLine}`,
       okText: "🔥 Back it up",
       emoji: "⬆️",
     });
@@ -78,9 +91,10 @@ export default function ProfileScreen() {
   // RESTORE: pull — the server's copy REPLACES the on-device dataset.
   const onRestore = async () => {
     if (!freak) return;
+    const serverLine = await fetchServerCounts();
     const res = await freak.open({
       title: "RESTORE FROM SERVER?",
-      body: `This REPLACES your phone's data with the server's backup. Anything on your phone that isn't on the server is gone.\n\nYour phone currently holds ${counts.logs} logs · ${counts.prs} PRs.`,
+      body: `This REPLACES your phone's data with the server's backup. Anything on your phone that isn't on the server is gone.\n\nYour phone holds ${counts.logs} logs · ${counts.prs} PRs.\n${serverLine}`,
       okText: "🔥 Restore it",
       emoji: "⬇️",
     });
