@@ -12,6 +12,7 @@ import { config } from "../config/app-config";
 import FreakConfirm, { FreakConfirmHandle } from "../components/FreakConfirm";
 import SavedModal from "../components/SavedModal";
 import { ApiError } from "../src/api";
+import { classifyProbeError, formatServerLine, type Probe } from "../src/serverProbe";
 
 import { oneLine } from "../src/textFit";
 export default function ProfileScreen() {
@@ -32,25 +33,17 @@ export default function ProfileScreen() {
 
   // --- Server check-in pre-flight for the backup/restore flow -------------
   // backup-stats doubles as the probe (read-only, member-scoped). Classified
-  // so the UI offers the right recovery BEFORE any warning modal:
+  // in src/serverProbe.ts (pure, unit-tested) so the UI offers the right
+  // recovery BEFORE any warning modal:
   //   401          -> not checked in (or stale token) -> offer server login
   //   networkFail  -> server not answering            -> connection message
   //   anything else -> detail line
-  type Probe =
-    | { ok: true; line: string }
-    | { ok: false; kind: "notLinked" | "network" | "other"; detail?: string };
-
   const probeServer = async (): Promise<Probe> => {
     try {
       const s = await api.backupStats();
-      return { ok: true, line: `The server holds ${s.logs} logs · ${s.prs} PRs.` };
+      return { ok: true, line: formatServerLine(s) };
     } catch (e) {
-      if (e instanceof ApiError) {
-        if (e.status === 401) return { ok: false, kind: "notLinked" };
-        if (e.networkFailure) return { ok: false, kind: "network" };
-        return { ok: false, kind: "other", detail: e.message };
-      }
-      return { ok: false, kind: "other" };
+      return classifyProbeError(e);
     }
   };
 
