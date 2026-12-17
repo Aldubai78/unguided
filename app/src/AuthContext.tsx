@@ -49,7 +49,7 @@ export interface AuthState {
    * LOCAL sign-in (100% offline-capable, NEVER touches the server). Checks the
    * username+password against the on-device credential vault (salted PBKDF2
    * hash). On success restores the cached session + token. On unknown username
-   * or wrong password returns false with "incorrect username or password".
+   * or wrong password returns false with "Incorrect username or password".
    * The user must have been registered on this device first (via register).
    */
   signIn: (username: string, password: string) => Promise<boolean>;
@@ -58,7 +58,7 @@ export interface AuthState {
    * There is no local shortcut, even for a user already on the device:
    *   1. Verify username+password against the SERVER (the one network call).
    *      - server unreachable  -> false, "server not available".
-   *      - server 401/403      -> false, "incorrect username or password".
+   *      - server 401/403      -> false, "Incorrect username or password".
    *   2. On success, rewrite the local credential (hash only, no data change).
    *   3. Data policy:
    *      - NEW to device      -> FIRST-EVER pull (seed the dataset).
@@ -249,7 +249,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             throw new Error("server not available");
           }
           // Server 401/403 = wrong credentials (or unknown user). No leak.
-          throw new Error("incorrect username or password");
+          throw new Error("Incorrect username or password");
         }
         if (!res || !res.token || !res.user) {
           throw new Error("server returned no session — try again");
@@ -321,7 +321,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (isNetworkFailure(e)) {
           throw new Error("server not available");
         }
-        throw new Error("incorrect username or password");
+        throw new Error("Incorrect username or password");
       }
     },
     [api, commitSignIn],

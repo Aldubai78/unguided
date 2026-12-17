@@ -55,6 +55,7 @@ export default function ProfileScreen() {
     await freak?.open({
       title: "CHECK-IN FAILED",
       body: `${e instanceof Error ? e.message : "Unknown error"}.\n\nYour data is safe — nothing was sent or changed. Try again from Profile.`,
+      singleTap: true, // informational — one tap, no arm-and-shake (Allen 13:47)
       okText: "OK",
       emoji: "🔐",
     });
@@ -76,7 +77,7 @@ export default function ProfileScreen() {
     try {
       return await reauth(username, res.password);
     } catch (e) {
-      // reauth THROWS on failure ("incorrect username or password" /
+      // reauth THROWS on failure ("Incorrect username or password" /
       // "server not available") — never let it die as an unhandled rejection.
       await showCheckInFailed(e);
       return false;
@@ -98,6 +99,7 @@ export default function ProfileScreen() {
         body: probe.kind === "network"
           ? "The server isn't answering. Your device is offline-first, so your data is safe — check your connection and try again."
           : `Couldn't verify the server's copy: ${probe.detail ?? "unknown error"}`,
+        singleTap: true, // informational — one tap, no arm-and-shake (Allen 13:47)
         okText: "OK",
         emoji: "📡",
       });

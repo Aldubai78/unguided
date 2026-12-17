@@ -36,7 +36,7 @@ export interface LocalVerifyResult {
  *
  * Verifies the typed password against this device's credential vault (salted
  * PBKDF2, 600k target). NEVER touches the server. Returns the verified
- * credential + a reconstructed User, or throws "incorrect username or password"
+ * credential + a reconstructed User, or throws "Incorrect username or password"
  * when the vault has no match.
  *
  * Side effect (background, non-gating): if the stored hash is older than the
@@ -50,7 +50,7 @@ export async function verifyForSignIn(
 ): Promise<LocalVerifyResult> {
   const cred = await credStore.verifyLocal(username, password);
   if (!cred) {
-    throw new Error("incorrect username or password");
+    throw new Error("Incorrect username or password");
   }
   const user: User = {
     id: 0,
@@ -88,7 +88,7 @@ export interface ServerVerifyResult {
  *
  * Throws:
  *   - "server not available"            on network failure
- *   - "incorrect username or password"  on 401/403 or a session-less response
+ *   - "Incorrect username or password"  on 401/403 or a session-less response
  */
 export async function verifyForServer(
   api: AppApi,
@@ -102,7 +102,7 @@ export async function verifyForServer(
     if (isNetworkFailure(e)) {
       throw new Error("server not available");
     }
-    throw new Error("incorrect username or password");
+    throw new Error("Incorrect username or password");
   }
   if (!res || !res.token || !res.user) {
     throw new Error("server returned no session — try again");
