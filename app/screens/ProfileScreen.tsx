@@ -30,22 +30,74 @@ export default function ProfileScreen() {
   // delete SUCCEEDS. One "OK" button; closes and stays on Profile.
   const [doneMsg, setDoneMsg] = useState<string | null>(null);
 
-  // Server-side counts for the backup/restore confirmations (read-only
-  // /app/backup-stats). Fetched fresh each time a modal is about to open;
-  // any failure degrades to an "unavailable" line — the modal still opens.
-  const fetchServerCounts = async (): Promise<string> => {
+  // --- Server check-in pre-flight for the backup/restore flow -------------
+  // backup-stats doubles as the probe (read-only, member-scoped). Classified
+  // so the UI offers the right recovery BEFORE any warning modal:
+  //   401          -> not checked in (or stale token) -> offer server login
+  //   networkFail  -> server not answering            -> connection message
+  //   anything else -> detail line
+  type Probe =
+    | { ok: true; line: string }
+    | { ok: false; kind: "notLinked" | "network" | "other"; detail?: string };
+
+  const probeServer = async (): Promise<Probe> => {
     try {
       const s = await api.backupStats();
-      return `The server holds ${s.logs} logs · ${s.prs} PRs.`;
-    } catch {
-      return "Server count unavailable — check your connection.";
+      return { ok: true, line: `The server holds ${s.logs} logs · ${s.prs} PRs.` };
+    } catch (e) {
+      if (e instanceof ApiError) {
+        if (e.status === 401) return { ok: false, kind: "notLinked" };
+        if (e.networkFailure) return { ok: false, kind: "network" };
+        return { ok: false, kind: "other", detail: e.message };
+      }
+      return { ok: false, kind: "other" };
     }
+  };
+
+  // Check-in flow: password modal (same pattern as runSync's SESSION EXPIRED)
+  // -> reauth mints + persists a fresh server token. Returns true on success.
+  const checkInToServer = async (action: string): Promise<boolean> => {
+    const username = user?.username || "";
+    if (!freak) return false;
+    const res = await freak.open({
+      title: "NOT CHECKED IN TO SERVER",
+      body: `Your device is offline-first — this profile lives on your phone, not on the server. You need to check into the server before you can ${action}.`,
+      okText: "🔐 Log in to the server",
+      emoji: "🔐",
+      password: { label: `Password for ${username}`, placeholder: "your password" },
+    });
+    if (!res.ok || !res.password) return false;
+    return reauth(username, res.password);
+  };
+
+  // Shared pre-flight: probe the server, recover from not-checked-in /
+  // network / other failures, and return the warning-modal server line —
+  // or null when the caller should stop (a modal was already shown).
+  const preflightServer = async (action: string): Promise<string | null> => {
+    let probe = await probeServer();
+    if (!probe.ok && probe.kind === "notLinked") {
+      if (!(await checkInToServer(action))) return null;
+      probe = await probeServer(); // re-probe once after check-in
+    }
+    if (!probe.ok) {
+      await freak?.open({
+        title: probe.kind === "network" ? "CAN'T REACH THE SERVER" : "SERVER CHECK FAILED",
+        body: probe.kind === "network"
+          ? "The server isn't answering. Your device is offline-first, so your data is safe — check your connection and try again."
+          : `Couldn't verify the server's copy: ${probe.detail ?? "unknown error"}`,
+        okText: "OK",
+        emoji: "📡",
+      });
+      return null;
+    }
+    return probe.line;
   };
 
   // BACK UP: push — the phone's COMPLETE dataset REPLACES the server copy.
   const onBackup = async () => {
     if (!freak) return;
-    const serverLine = await fetchServerCounts();
+    const serverLine = await preflightServer("back up");
+    if (serverLine === null) return; // not checked in / unreachable — modal already shown
     const res = await freak.open({
       title: "BACK UP YOUR DATA?",
       body: `This REPLACES the server's backup with your phone's data. Anything on the server that isn't on your phone gets deleted.\n\nYour phone holds ${counts.logs} logs · ${counts.prs} PRs.\n${serverLine}`,
@@ -91,7 +143,8 @@ export default function ProfileScreen() {
   // RESTORE: pull — the server's copy REPLACES the on-device dataset.
   const onRestore = async () => {
     if (!freak) return;
-    const serverLine = await fetchServerCounts();
+    const serverLine = await preflightServer("restore");
+    if (serverLine === null) return; // not checked in / unreachable — modal already shown
     const res = await freak.open({
       title: "RESTORE FROM SERVER?",
       body: `This REPLACES your phone's data with the server's backup. Anything on your phone that isn't on the server is gone.\n\nYour phone holds ${counts.logs} logs · ${counts.prs} PRs.\n${serverLine}`,
