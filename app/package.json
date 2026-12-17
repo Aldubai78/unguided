@@ -40,7 +40,8 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "apk": "cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a"
+    "apk": "cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a",
+    "test": "node --test test/bestPerLift.test.ts test/calcMath.test.ts test/dialValue.property.test.ts test/dialValue.test.ts test/dialWorkletDefaults.test.ts test/snakeTurnQueue.test.ts test/timerEngine.test.ts"
   },
   "private": true
 }

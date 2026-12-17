@@ -13,7 +13,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createGame, step, createGrid } from "../src/pacman/engine";
+import { createGame, step, createGrid } from "../src/pacman/engine.ts";
 
 // Drive the game from `playing` with 0 pellets left through the levelClear
 // branch into the next level's levelIntro. Returns the post-transition state.

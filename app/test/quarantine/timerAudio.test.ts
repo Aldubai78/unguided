@@ -9,7 +9,7 @@
  */
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { windup, setScheduler, type WindupHandle } from "../src/timerAudio.js";
+import { windup, setScheduler, type WindupHandle } from "../src/timerAudio.ts";
 
 /** A tiny fake clock: collect scheduled (fn, ms); flush advances them in order. */
 function fakeClock() {

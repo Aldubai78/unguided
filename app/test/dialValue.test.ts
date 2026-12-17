@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 
-import { ROW_H, decayDistance, flingTarget, snapY, wrapIndex } from "../components/dialMath";
+import { ROW_H, decayDistance, flingTarget, snapY, wrapIndex } from "../components/dialMath.ts";
 
 test("snapY snaps to nearest row boundary", () => {
   assert.equal(snapY(0, ROW_H), 0);

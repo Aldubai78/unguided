@@ -7,7 +7,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { brzycki1rm, round1, pctWeight, GRID_COLS, GRID_ROWS } from "../src/calcMath";
+import { brzycki1rm, round1, pctWeight, GRID_COLS, GRID_ROWS } from "../src/calcMath.ts";
 
 // ── round1 ──────────────────────────────────────────────────────────────
 

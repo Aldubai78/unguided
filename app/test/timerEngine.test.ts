@@ -27,7 +27,7 @@ import {
   MAX_SEC,
   type TimerConfig,
   type TimerState,
-} from "../src/timerEngine.js";
+} from "../src/timerEngine.ts";
 
 const T0 = 1_000_000_000_000; // arbitrary epoch
 const S = (ms: number) => ms * 1000;

@@ -15,9 +15,10 @@
 import { test } from "node:test";
 import assert from "node:assert";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 
-const SRC = join(__dirname, "..", "components", "dialMath.ts");
+const SRC = fileURLToPath(new URL("../components/dialMath.ts", import.meta.url));
 
 test("no worklet function has a default parameter", () => {
   const src = readFileSync(SRC, "utf8");

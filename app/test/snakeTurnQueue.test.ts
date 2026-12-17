@@ -10,7 +10,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { newGame, step, applyTurn } from "../src/snake/engine";
+import { newGame, step, applyTurn } from "../src/snake/engine.ts";
 
 type S = ReturnType<typeof newGame>;
 

@@ -26,7 +26,7 @@ import {
   clampOffsetRubber,
   specCount,
   type DialSpec,
-} from "../components/dialMath";
+} from "../components/dialMath.ts";
 
 const ROW_H = 44;
 

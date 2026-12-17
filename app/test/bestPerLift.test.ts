@@ -4,8 +4,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bestPerLift } from "../src/bestPerLift";
-import type { Pr } from "../src/apiTypes";
+import { bestPerLift } from "../src/bestPerLift.ts";
+import type { Pr } from "../src/apiTypes.ts";
 
 // Helper: build a minimal Pr
 function pr(lift: string, weight: number | null, time: number | null, date: string): Pr {
