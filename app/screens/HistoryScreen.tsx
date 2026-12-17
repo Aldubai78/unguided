@@ -88,7 +88,7 @@ const ogLogMatches = (l: WorkoutLog, q: string): boolean => {
 };
 
 export default function HistoryScreen() {
-  const { user, refreshSessions } = useAuth();
+  const { user, refreshSessions, refreshCounts } = useAuth();
   const memberId = user?.member_id ?? 0;
 
   // --- Data (live from localStore, completed_at DESC) ---
@@ -156,8 +156,9 @@ export default function HistoryScreen() {
       setSelected(new Set());
       refresh();
       refreshSessions(); // refresh OpenGymLanding "Last 10 sessions" card
+      refreshCounts(); // keep Profile stats in sync after deletes
     }
-  }, [selected, confirm, memberId, refresh, refreshSessions]);
+  }, [selected, confirm, memberId, refresh, refreshSessions, refreshCounts]);
 
   // --- Row renderer (8001 ogHistoryCard) ---
   // `key` on the root View so .map() lists don't trip the "unique key" warning
@@ -279,6 +280,7 @@ export default function HistoryScreen() {
     }
     refresh();
     refreshSessions(); // refresh OpenGymLanding "Last 10 sessions" card
+    refreshCounts(); // keep Profile stats in sync after imports
 
     // 8002-style report.
     setImportErrorMsg(null);
@@ -288,7 +290,7 @@ export default function HistoryScreen() {
       skipped: result.skipped + deviceDupes,
       errors: result.errors.length,
     });
-  }, [memberId, importConfirm, refresh, refreshSessions]);
+  }, [memberId, importConfirm, refresh, refreshSessions, refreshCounts]);
 
   // 8001 ogRenderHistory empty states.
   const isEmpty = logs.length === 0;

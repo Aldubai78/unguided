@@ -61,7 +61,7 @@ const MONTH_NAMES = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct"
 // EnterWorkout) — imported above.
 
 export default function PRsScreen() {
-  const { user } = useAuth();
+  const { user, refreshCounts } = useAuth();
   const memberId = user?.member_id ?? 0;
 
   // --- Data (live from localStore, most-recent-first) ---
@@ -271,8 +271,9 @@ export default function PRsScreen() {
       localStore.deletePrs(memberId, Array.from(selected));
       setSelected(new Set());
       refresh();
+      refreshCounts(); // keep Profile stats in sync after deletes
     }
-  }, [selected, confirm, memberId, refresh]);
+  }, [selected, confirm, memberId, refresh, refreshCounts]);
 
   // --- Select All / Clear (8001: ogPrsSelectAll) ---
   const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
@@ -384,6 +385,7 @@ export default function PRsScreen() {
       localStore.insertPr({ member_id: memberId, lift: r.lift, weight: r.weight, time_value: r.time_value, achieved_at: r.achieved_at });
     }
     refresh();
+    refreshCounts(); // keep Profile stats in sync after imports
 
     // 8002-style report.
     setImportErrorMsg(null);
@@ -393,7 +395,7 @@ export default function PRsScreen() {
       skipped: result.skipped + deviceDupes,
       errors: result.errors.length,
     });
-  }, [memberId, importConfirm, refresh]);
+  }, [memberId, importConfirm, refresh, refreshCounts]);
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
