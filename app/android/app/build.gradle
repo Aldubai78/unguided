@@ -124,7 +124,7 @@ android {
             // is ignored by AGP 9.1. This splits block (INSIDE buildTypes.release —
             // at the android{} level Expo prebuild overrides it) produces a single
             // lean arm64-v8a APK (~30 MB). Output: app-arm64-v8a-release.apk.
-            // See shipped/release-log.md 2026-12-05 17:55 for the original fix.
+            // See RELEASE/release-log.md 2026-12-05 17:55 for the original fix.
             splits {
                 abi {
                     enable true

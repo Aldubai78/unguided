@@ -1,6 +1,6 @@
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
-> **Building, bumping versions, or shipping to The Storm?** Read **`../RELEASE.md`** (project root) first — it's the single source of truth for the build command, version source-of-truth, the full release procedure, the real NAS path (`/volume1/Servers/the-storm/static/app/`), the `cat|ssh` deploy (scp is broken), and the pitfalls. `ANDROID-BUILD.md` covers the APK build; `../RELEASE.md` covers everything else. Log every ship in `../shipped/release-log.md`.
+> **Building, bumping versions, or shipping to The Storm?** Read **`../RELEASE/README.md`** (project root) first — it's the single source of truth for the build command, version source-of-truth, the full release procedure, the real NAS path (`/volume1/Servers/the-storm/static/app/`), the `cat|ssh` deploy (scp is broken), and the pitfalls. `../RELEASE/android-build.md` covers the APK build; `../RELEASE/README.md` covers everything else. Log every ship in `../RELEASE/release-log.md`.
 
 ## Expo has changed — do not trust your training data
 

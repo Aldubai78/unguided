@@ -3,14 +3,14 @@
 > **Read this first** for any build, version bump, or NAS/The-Storm ship.
 > Covers: what the project is, how to build, the exact release procedure,
 > where files go, and the hard-won pitfalls. Keep it in sync when anything changes.
-> Log every ship in `shipped/release-log.md` (with time, GST).
+> Log every ship in `release-log.md` (with time, GST).
 
 ## 0. What this project is (don't re-discover it)
 - **Unguided** = an OpenGym / CrossFit app, **Expo + React Native** (NOT Flutter — there is **no `pubspec.yaml`**; the RN/Expo stack is `app.json`, `package.json`, `node_modules`, `assets/`, `screens/`, `components/`).
 - Repo: `/home/allen/.openclaw/workspace/projects/unguided/` (git root). The RN/Expo app itself lives in **`app/`**.
 - `package.json` (in `app/`) scripts: `start` (expo), `android`/`ios` (run:android/ios = dev with native rebuild), **`apk`** (release build), `web`.
 - Android package `com.aldubai.opengym`. GitHub: `github.com/Aldubai78/unguided` (public). **Pushing needs Allen's explicit "push".**
-- Related: `app/ANDROID-BUILD.md` (build details), `app/README-IOS-BUILD.md` (iOS), `app/EXPO-GO-IOS.md`, `shipped/release-log.md` (ship history + workflow).
+- Related: `android-build.md` (build details), `ios-testflight.md` (iOS), `app/EXPO-GO-IOS.md`, `release-log.md` (ship history + workflow).
 
 ## 1. Build (Android, release, arm64-only)
 ```bash
@@ -63,7 +63,7 @@ To confirm NEW code is bundled (minified Hermes JS mangles names, so grep by fun
    - **Real NAS path:** `/volume1/Servers/the-storm/static/app/` (this is bind-mounted into the `storm` Docker container at `/app/static`).
    - Copy `unguided-android-latest.apk`, `unguided-android.apk`, **and `androidversion.txt`** there.
    - The Storm download page is served on **:8001** from that container, so these files go live immediately.
-7. **Log it** in `shipped/release-log.md` with time (GST): what changed, version, artifacts + sha256, version files, GitHub push state.
+7. **Log it** in `release-log.md` with time (GST): what changed, version, artifacts + sha256, version files, GitHub push state.
 
 ### Deploying to the NAS (verified 2026-12-07)
 The Storm static dir is on the NAS at **`/volume1/Servers/the-storm/static/app/`** — **not** `~/the-storm/...` (the old release-log wording was wrong; there is no `~/the-storm`).
@@ -109,5 +109,5 @@ ssh -o BatchMode=yes HouseOfFrank@192.168.1.252 \
 - [ ] `shipped/androidversion.txt` (and `iosversion.txt` if iOS) updated
 - [ ] previous dated files → `shipped/old_releases/`
 - [ ] NAS `/volume1/Servers/the-storm/static/app/`: latest + generic + `.txt` copied; **sha MATCH**; old live backed up
-- [ ] `shipped/release-log.md` entry added (time GST, changes, sha, push state)
+- [ ] `release-log.md` entry added (time GST, changes, sha, push state)
 - [ ] GitHub: committed? pushed? (only push on explicit "push")

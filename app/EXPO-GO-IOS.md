@@ -155,3 +155,10 @@ Expected: `HTTP 200` and `['com.aldubai.opengym']`.
 **Gotcha:** the first attempt can fail with `URLError(gaierror(-2))` — a
 transient WSL2 DNS blip (nameserver `10.255.255.254`, tailnet search domain).
 Just retry; it's not a key problem.
+
+---
+
+> **NOTE (2026-12-17):** the App Store Connect API key section of this doc has been
+> consolidated into the release hub — see `../RELEASE/ios-testflight.md` (key facts +
+> the openssl/stdlib verification script that works on GigaAI, where `cryptography`
+> is not installed). This file remains the Expo Go dev-setup doc.
