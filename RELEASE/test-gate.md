@@ -13,7 +13,8 @@ Test-file imports carry explicit `.ts` extensions (ESM requirement); app code
 untouched (v1.1.2 APK/repo sync stays pristine — mission decision 4a).
 
 ## Suite registry
-- `test/*.test.ts` — active suites (8, all in `npm test` via glob)
+- `test/*.test.ts` — active suites (all picked up by the `npm test` glob — run it for the
+  live count; baseline 2026-12-17: 77 tests + PBKDF2 oracle 4/4, green)
 - `test/quarantine/` — suites with documented reasons (README.md there):
   - timerAudio: RN Flow-syntax wall (`import typeof` in react-native/index.js);
     needs jest+RN-preset mocks or an RN-free pure layer to test. NOT deleted.
@@ -35,4 +36,5 @@ vacuumed backups/stubs/node:test files into "failed to run" noise; the "6 passin
 tests" were the pbkdf2 oracle misidentified as a jest suite. 9 node:test suites had
 never been runnable. Mission final state: **68/68 suite tests green (8 suites) +
 oracle 4/4 + tsc exit 0**; timerAudio quarantined (documented); zero new deps;
-zero app-code changes. Commit chain: b18149f -> 6d842fb -> (phase 3 commit).
+zero app-code changes. Commit chain: b18149f -> 6d842fb -> phase-3 resolver-hook
+commit (see `git log`, 2026-12-17).

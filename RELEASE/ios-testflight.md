@@ -1,4 +1,9 @@
-# Unguided — iOS Build Guide (for your friend)
+# Unguided — iOS Build & TestFlight Guide
+
+> **Current release path (verified 2026-12-17, v1.1.2):** EAS cloud build + `eas submit`
+> → internal TestFlight. See "EAS release lessons" + "App Store Connect API key" below.
+> The Xcode/CocoaPods sections are the **legacy local path** (still valid for local
+> signing experiments; James-era zip distribution is retired — TestFlight is the channel).
 
 This is the full Unguided app: your JS/TS source + the generated iOS native
 project (`ios/`). Open it in Xcode, sign it with your Apple team, and run it
@@ -106,7 +111,7 @@ If you edit any JS/TS file:
 | Xcode is very slow on first build | Normal — it's compiling React Native from source. Subsequent builds are fast. |
 | "Unable to install app... unsupported" on iPad | Make sure your Xcode version is new enough for your iPad's iOS version. Update Xcode or the iPad. |
 
-## What's in this zip
+## What's in this zip (LEGACY — James-era zip distribution, pre-TestFlight)
 
 ```
 unguided-app/
@@ -133,7 +138,7 @@ unguided-app/
 - Key file: `projects/unguided/AuthKey_UTJ954M5Z9.p8` (git-ignored via `*.p8` / `AuthKey_*` — never commit)
 - Key ID: `UTJ954M5Z9` · Issuer ID: `10e86227-f792-49d7-83da-7445ae0d2fc8` · Algorithm: ES256
 - **Independently verified alive 2026-12-17** (ASC HTTP 200, `com.aldubai.opengym`).
-- Original python-cryptography script lives in `app/EXPO-GO-IOS.md` — NOTE: `cryptography`
+- Original python-cryptography script lives in `../app/EXPO-GO-IOS.md` — NOTE: `cryptography`
   is NOT installed on GigaAI. Use the openssl + python-stdlib variant below (proven
   2026-12-17). Redaction-safe pattern: one process, key ID derived from filename,
   no `kid`/`token` literals anywhere.

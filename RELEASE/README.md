@@ -25,6 +25,7 @@ project root, `app/`, `shipped/`, and workspace `PLANS/`).
    publishing is a decision, not a default.
 4. **Trust the embedded version, not the filename.** aapt2 `dump badging` for APKs;
    the ASC build record for iOS. A file named v105 was once really 1.0.4 (Dec 6).
+   Build output is ABI-suffixed: `app-arm64-v8a-release.apk` (not the old `app-release.apk`).
 5. **iOS: verify the stamped version BEFORE submitting.** Two past TestFlight builds
    were stamped `version: "1"` on App Store Connect (EAS remote/native version
    interplay). Check the build record; if the stamp is wrong, fix and rebuild —
@@ -34,11 +35,11 @@ project root, `app/`, `shipped/`, and workspace `PLANS/`).
    window (regeneration silently kills the old key; EAS keeps sending the dead one —
    the "zombie key" trap, Dec 14). Verify the key independently BEFORE building
    (script in `ios-testflight.md`).
-7. **NAS deploy:** `~/NAS/` is the CIFS mount of `/volume1/Servers/the-storm/`.
-   `scp`/`sftp` are broken on the NAS (use `cat | ssh` pipes, or the mount + verify).
-   The ssh deploy key was DEAD as of 2026-12-17 (Permission denied) — verify remote
-   state via the served URL end-to-end (download the served APK, sha256-match the
-   build) before calling anything shipped.
+7. **NAS deploy:** the working path is the **CIFS mount** `~/NAS/` (= `/volume1/Servers/the-storm/`;
+   static dir at `~/NAS/servers/the-storm/static/app/`). `scp`/`sftp` are broken on the NAS, and the
+   **ssh deploy key is DEAD as of 2026-12-17** (Permission denied — do NOT regenerate or repair
+   without Allen). After copying via the mount, **verify end-to-end over the served URL**
+   (download the served APK on :8001, sha256-match the build) before calling anything shipped.
 8. **Log every ship** in `release-log.md` with time (GST), changes, sha256, push state.
 9. **Landing page is dynamic:** `welcome.html` fetches `androidversion.txt` /
    `iosversion.txt` from `static/app/` — keep the .txt files in lockstep with the

@@ -17,8 +17,8 @@
 cd /home/allen/.openclaw/workspace/projects/unguided/app
 npm run apk          # = cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
 ```
-- Output: `app/android/app/build/outputs/apk/release/app-release.apk`.
-- **arm64-v8a only** (~30 MB). `targetSdk` stays conservative (36) by default — do not bump it in a build; that's a separate E2E-tested decision.
+- Output: `app/android/app/build/outputs/apk/release/app-arm64-v8a-release.apk` — **ABI-suffixed** (the `-PreactNativeArchitectures=arm64-v8a` flag makes Gradle emit `app-<abi>-release.apk`; the old `app-release.apk` name is stale — `ls` the dir, don't assume).
+- **arm64-v8a only** (~35 MB). `targetSdk` stays conservative (36) by default — do not bump it in a build; that's a separate E2E-tested decision.
 - First build after a dependency change may be slow (Metro + native). ~1m30s on a warm cache.
 
 ### Version source of truth (bump BEFORE building)
@@ -35,7 +35,7 @@ Sometimes you ship a bug-fix build at the **same** `versionName`/`versionCode` y
 ## 2. Verify the build (after `npm run apk`)
 ```bash
 AAPT=~/Android/Sdk/build-tools/37.0.0/aapt2   # (adjust to installed build-tools)
-APK=app/android/app/build/outputs/apk/release/app-release.apk
+APK=app/android/app/build/outputs/apk/release/app-arm64-v8a-release.apk
 $AAPT dump badging "$APK" | grep -E "^package"     # confirm versionName / versionCode
 unzip -l "$APK" | grep -oP 'lib/[^/]+' | sort -u    # must be ONLY lib/arm64-v8a
 ls -lh "$APK"                                        # ~30 MB
@@ -45,6 +45,7 @@ To confirm NEW code is bundled (minified Hermes JS mangles names, so grep by fun
 - compare the new APK/bundle **sha** to the previous live one — they must differ;
 - grep the extracted `assets/index.android.bundle` for a **distinctive string literal** you added (survives minification), or `strings -n 6` + `comm -23` against the old bundle to see only-new strings.
 - `npx tsc --noEmit` in `app/` must be clean before building.
+- **Run the full release gate first** (`test-gate.md`): `tsc --noEmit` + `npm test` green — no exceptions without Allen's explicit go (recorded in the commit).
 
 ## 3. Release procedure (the steps, in order)
 1. **Build** new APK (and/or iOS zip) per §1.
@@ -55,7 +56,7 @@ To confirm NEW code is bundled (minified Hermes JS mangles names, so grep by fun
    - `shipped/unguided-android.apk`
 4. **Write the version files from source of truth** (one line, no trailing spaces):
    - `shipped/androidversion.txt` ← the `versionName` you set (e.g. `1.0.5`).
-     (The release-log workflow says "from `app/pubspec.yaml`" — that's a **stale/Flutter carry-over**; the real source is `app.json` / `build.gradle` versionName. Same value either way.)
+     (The release-log workflow header used to say "from `app/pubspec.yaml`" — a **stale/Flutter carry-over**; fixed in the 2026-12-17 audit. The real source is `app.json` / `build.gradle` versionName.)
    - `shipped/iosversion.txt` ← `app/ios/Unguided/Info.plist` `CFBundleShortVersionString` (only change if you built iOS this round).
    - The download page (`welcome.html`) reads these `.txt` files — it does **not** parse the APK. If you skip this, the button shows the stale version.
 5. **Move previous dated files** (older Android APKs / iOS zips from prior releases) into `shipped/old_releases/`. Keep the current dated file + the `-latest`/generic names in `shipped/`.
@@ -65,33 +66,32 @@ To confirm NEW code is bundled (minified Hermes JS mangles names, so grep by fun
    - The Storm download page is served on **:8001** from that container, so these files go live immediately.
 7. **Log it** in `release-log.md` with time (GST): what changed, version, artifacts + sha256, version files, GitHub push state.
 
-### Deploying to the NAS (verified 2026-12-07)
-The Storm static dir is on the NAS at **`/volume1/Servers/the-storm/static/app/`** — **not** `~/the-storm/...` (the old release-log wording was wrong; there is no `~/the-storm`).
-SSH as `HouseOfFrank@192.168.1.252` (key-based, `BatchMode=yes`). **`scp`/`sftp` are broken on this NAS** — use the `cat | ssh` pipe:
+### Deploying to the NAS (CIFS mount — audit-verified 2026-12-17; ssh key DEAD)
+The Storm static dir is on the NAS at **`/volume1/Servers/the-storm/static/app/`** — **not** `~/the-storm/...` (there is no `~/the-storm`). It is bind-mounted into the `storm` Docker container at `/app/static` and served on **:8001**.
+
+**Working deploy path: the CIFS mount at `~/NAS/`** (= `/volume1/Servers/the-storm/`).
+`scp`/`sftp` are broken on this NAS, and the **ssh deploy key is DEAD as of 2026-12-17**
+(`HouseOfFrank@192.168.1.252` → Permission denied (publickey,password)). Do NOT regenerate
+or repair the key without Allen. The old `cat | ssh` procedure below is retired:
+
 ```bash
+DEST=~/NAS/servers/the-storm/static/app
 # back up the live APK first
-ssh -o BatchMode=yes HouseOfFrank@192.168.1.252 \
-  "cp /volume1/Servers/the-storm/static/app/unguided-android-latest.apk \
-     /volume1/Servers/the-storm/static/app/unguided-android-latest.apk.bak-pre-<date>"
-# pipe the new APK in
-cat shipped/unguided-android-latest.apk | \
-  ssh -o BatchMode=yes HouseOfFrank@192.168.1.252 \
-  "cat > /volume1/Servers/the-storm/static/app/unguided-android-latest.apk"
-# bump the live version file
-ssh -o BatchMode=yes HouseOfFrank@192.168.1.252 \
-  "printf '1.0.5' > /volume1/Servers/the-storm/static/app/androidversion.txt"
-# verify
-ssh -o BatchMode=yes HouseOfFrank@192.168.1.252 \
-  "sha256sum /volume1/Servers/the-storm/static/app/unguided-android-latest.apk; \
-   ls -lh /volume1/Servers/the-storm/static/app/unguided-android-latest.apk; \
-   cat /volume1/Servers/the-storm/static/app/androidversion.txt"
+cp $DEST/unguided-android-latest.apk $DEST/unguided-android-latest.apk.bak-pre-<date>
+# deploy: latest + generic + version file (one line, no trailing spaces)
+cp shipped/unguided-android-latest.apk $DEST/unguided-android-latest.apk
+cp shipped/unguided-android.apk $DEST/unguided-android.apk
+printf '1.1.2' > $DEST/androidversion.txt   # this build's versionName
+# VERIFY END-TO-END over the served URL (host per NETWORK-INFO.md / prior log entries):
+curl -s "http://<storm-host>:8001/static/app/unguided-android-latest.apk" -o /tmp/served.apk
+sha256sum /tmp/served.apk   # MUST equal the local build sha
 ```
 **Confirm the NAS sha256 == the local build sha** before calling it shipped.
 
 ## 4. Pitfalls (learned the hard way — don't repeat)
 - **It's Expo, not Flutter.** There is no `pubspec.yaml`; don't go looking for one. Version lives in `app.json` + `build.gradle`.
 - **NAS path is `/volume1/Servers/the-storm/static/app/`**, not `~/the-storm/...`. The old release-log "NAS live path" line was wrong; trust the bind-mount (`docker inspect` the `storm` container if in doubt).
-- **scp/sftp broken on the NAS.** Use `cat | ssh "cat > ..."`.
+- **The NAS ssh deploy key is DEAD (2026-12-17).** `scp`/`sftp` were already broken; now `ssh` itself returns Permission denied. Deploy via the **CIFS mount** (`~/NAS/`) and verify end-to-end over the served URL. Do not repair the key without Allen.
 - **`scp`/local `find`/`grep` over SSH with nested `$( )` and quotes** tends to mangle — keep remote commands flat (one simple command per ssh), verify with a follow-up `ls`/`sha256sum`.
 - **Version-name vs embedded version can lie.** A file *named* `v105` was actually built at versionCode 4 / 1.0.4 once (Dec 6). Always trust **aapt2 `dump badging`** for the real embedded version, not the filename.
 - **Minified Hermes bundle hides your code.** grep by function/identifier name fails (mangled). Verify by sha-diff + a distinctive string literal in `assets/index.android.bundle`.
@@ -108,6 +108,6 @@ ssh -o BatchMode=yes HouseOfFrank@192.168.1.252 \
 - [ ] `shipped/<dated>.apk` saved; `-latest.apk` + `unguided-android.apk` copied (sha-matched)
 - [ ] `shipped/androidversion.txt` (and `iosversion.txt` if iOS) updated
 - [ ] previous dated files → `shipped/old_releases/`
-- [ ] NAS `/volume1/Servers/the-storm/static/app/`: latest + generic + `.txt` copied; **sha MATCH**; old live backed up
+- [ ] NAS (CIFS mount `~/NAS/servers/the-storm/static/app/`): latest + generic + `.txt` copied; old live backed up; **end-to-end sha via the served URL (:8001) MATCHES the build**
 - [ ] `release-log.md` entry added (time GST, changes, sha, push state)
 - [ ] GitHub: committed? pushed? (only push on explicit "push")

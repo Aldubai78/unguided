@@ -1,7 +1,7 @@
 # Android Release APK Build
 
 **When to use:** Rebuild the release APK for distribution.
-**Output:** `android/app/build/outputs/apk/release/app-release.apk`
+**Output:** `android/app/build/outputs/apk/release/app-arm64-v8a-release.apk` — ABI-suffixed: `-PreactNativeArchitectures=arm64-v8a` makes Gradle emit `app-<abi>-release.apk`. Do NOT assume the old `app-release.apk` name; `ls` the dir (audit 2026-12-17: actual output is `app-arm64-v8a-release.apk`, 34.8 MB).
 
 ## Quick Build
 
@@ -21,10 +21,10 @@ npm run apk
 
 ```bash
 # Size (should be ~30 MB, not 92 MB)
-ls -lh android/app/build/outputs/apk/release/app-release.apk
+ls -lh android/app/build/outputs/apk/release/app-arm64-v8a-release.apk
 
 # ABI check (should show ONLY lib/arm64-v8a/)
-unzip -l android/app/build/outputs/apk/release/app-release.apk | grep -oP 'lib/[^/]+' | sort -u
+unzip -l android/app/build/outputs/apk/release/app-arm64-v8a-release.apk | grep -oP 'lib/[^/]+' | sort -u
 ```
 
 If you see `lib/armeabi-v7a/`, `lib/x86/`, or `lib/x86_64/` — the build wasn't
@@ -32,23 +32,27 @@ arm64-only. Re-run with the `-PreactNativeArchitectures=arm64-v8a` flag.
 
 ## Deploy to The Storm (8001 download page)
 
-> **Full release procedure + version files + pitfalls: see `../RELEASE.md`** (project root).
+> **Full release procedure + version files + pitfalls: see `android-apk-release.md`** (this folder).
 
 The Storm static dir is on the **NAS** at `/volume1/Servers/the-storm/static/app/`
-(bind-mounted into the `storm` Docker container). **`scp`/`sftp` are broken there — use the `cat | ssh` pipe.**
+(bind-mounted into the `storm` Docker container; served on :8001).
+
+**Deploy path (audit-verified 2026-12-17): the CIFS mount at `~/NAS/`** (= `/volume1/Servers/the-storm/`).
+`scp`/`sftp` are broken on this NAS, and the **ssh deploy key is DEAD** (Permission denied —
+do NOT regenerate or repair it without Allen).
 
 ```bash
-NAS=HouseOfFrank@192.168.1.252
-DEST=/volume1/Servers/the-storm/static/app
+DEST=~/NAS/servers/the-storm/static/app
+APK=android/app/build/outputs/apk/release/app-arm64-v8a-release.apk
 # back up the live APK first
-ssh -o BatchMode=yes $NAS "cp $DEST/unguided-android-latest.apk $DEST/unguided-android-latest.apk.bak-pre-$(date +%Y%m%d)"
-# pipe in the new APK (both the -latest and generic names)
-cat android/app/build/outputs/apk/release/app-release.apk | ssh -o BatchMode=yes $NAS "cat > $DEST/unguided-android-latest.apk"
-cat android/app/build/outputs/apk/release/app-release.apk | ssh -o BatchMode=yes $NAS "cat > $DEST/unguided-android.apk"
-# bump the live version file (must match the build's versionName)
-ssh -o BatchMode=yes $NAS "printf '1.0.5' > $DEST/androidversion.txt"
-# verify sha MATCHes the local build
-ssh -o BatchMode=yes $NAS "sha256sum $DEST/unguided-android-latest.apk $DEST/unguided-android.apk; cat $DEST/androidversion.txt"
+cp $DEST/unguided-android-latest.apk $DEST/unguided-android-latest.apk.bak-pre-$(date +%Y%m%d)
+# deploy (latest + generic + version file)
+cp $APK $DEST/unguided-android-latest.apk
+cp $APK $DEST/unguided-android.apk
+printf '1.1.2' > $DEST/androidversion.txt   # whatever this build's versionName is
+# VERIFY END-TO-END over the served URL (host per NETWORK-INFO.md / prior log entries):
+curl -s "http://<storm-host>:8001/static/app/unguided-android-latest.apk" -o /tmp/served.apk
+sha256sum /tmp/served.apk $APK   # must MATCH before calling it shipped
 ```
 
 `the-storm/templates/welcome.html` already points at `/static/app/unguided-android.apk`
@@ -58,7 +62,7 @@ The old 92 MB `unguided.apk` was removed from static/ and moved to `shipped/old_
 ## Copy to shipped/
 
 ```bash
-cp android/app/build/outputs/apk/release/app-release.apk \
+cp android/app/build/outputs/apk/release/app-arm64-v8a-release.apk \
    ~/.openclaw/workspace/projects/unguided/shipped/unguided-android.apk
 ```
 
@@ -104,7 +108,7 @@ Without it, the build fails with "SDK location not found."
 
 | File | What |
 |------|------|
-| `shipped/unguided-android.apk` | Current release APK (30 MB, arm64) |
-| `shipped/unguided-ios-xcode-20261116.zip` | iOS Xcode project zip (for Mac builds) |
+| `shipped/unguided-android.apk` | Current release APK (~35 MB, arm64) |
+| iOS distribution | TestFlight since v1.1.2 (2026-12-17) — the old `unguided-ios-xcode-*.zip` Mac-build zips are legacy (see `ios-testflight.md`) |
 | `shipped/old_releases/` | Superseded artifacts (92 MB 4-ABI APK, older iOS zips) |
 | `the-storm/static/app/unguided-android.apk` | Live download (8001 welcome page) |

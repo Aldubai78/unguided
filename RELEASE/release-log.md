@@ -4,7 +4,7 @@
 2. Save to `shipped/` with date-stamped name: `unguided-android-YYYYMMDD.apk` / `unguided-ios-YYYYMMDD.zip`
 3. Copy to `shipped/unguided-android-latest.apk` / `shipped/unguided-ios-latest.zip`
 4. **Write the version files** from the source of truth:
-   - `shipped/androidversion.txt` ← `app/pubspec.yaml` `version:` (strip `x.y.z+build` → keep `x.y.z`)
+   - `shipped/androidversion.txt` ← `app/app.json` `version` / `build.gradle` `versionName` (the old `app/pubspec.yaml` wording was a stale Flutter carry-over — this is an Expo app; fixed in the 2026-12-17 audit)
    - `shipped/iosversion.txt` ← `app/ios/Unguided/Info.plist` `CFBundleShortVersionString`
    - One line each, no trailing spaces.
 5. Move previous dated files to `shipped/old_releases/`
@@ -23,13 +23,13 @@
 - **Server (live since 12-16, in this release's scope):** sync-safety fix (`SYNC_PAUSED` guard) + `GET /app/backup-stats` (version-gated `X-Unguided-Client: 2`, NOT behind sync_paused, member-scoped counts).
 - **App — profile counts:** HistoryScreen/PRsScreen now `refreshCounts()` after import/delete — Profile no longer shows stale 0/0 until the next workout save (Allen-caught).
 - **App — backup/restore modals:** show phone counts vs SERVER counts (`backup-stats` probe); pre-flight check-in BEFORE the warning modal (NOT CHECKED IN → password modal → reauth → proceed); wrong-password silent-death fix (`reauth()` throws — both call sites now guarded by shared `showCheckInFailed` modal); informational modals singleTap + hideCancel (one-tap OK, no arm-and-shake, no ghost cancel); "Incorrect username or password" capitalized at source (4 throw sites).
-- **Infra — test net + release gate:** native `node --test` runner w/ resolver hook (extensionless src imports + expo-modules-core stub), 77 tests + PBKDF2 byte-oracle 4/4; gate = `tsc --noEmit` + `npm test` green BEFORE every build (PLANS/test-gate-2026-12-17.md). Pure `src/serverProbe.ts` extraction + 9 conformance tests.
+- **Infra — test net + release gate:** native `node --test` runner w/ resolver hook (extensionless src imports + expo-modules-core stub), 77 tests + PBKDF2 byte-oracle 4/4; gate = `tsc --noEmit` + `npm test` green BEFORE every build (RELEASE/test-gate.md; moved from workspace PLANS/ on 2026-12-17). Pure `src/serverProbe.ts` extraction + 9 conformance tests.
 - **Version source of truth:** app.json 1.1.2 · build.gradle versionCode 16 / versionName 1.1.2 · config/app-config.ts 1.1.2 (bump commit 28d8678). Backed up to app/dougs_backups/.
 - **APK:** shipped/unguided-android-20261217-v112-checkin-fixes-arm64.apk + -latest + generic (3-way sha MATCH; aapt2-verified versionName=1.1.2 versionCode=16, lib/arm64-v8a only). sha256 `6488d8c917e0615f7b704b143d9c2183c6548ff50f8664c5404a3a61a85d282e`.
 - **Deploy:** NAS `/volume1/Servers/the-storm/static/app/` latest + generic + `androidversion.txt=1.1.2`; old live backed up `.bak-pre-20261217-v112`. **End-to-end verified: downloaded the SERVED apk over :8001 — sha256 == build sha256**; served version file reads 1.1.2 (welcome.html label is dynamic — no HTML edit needed).
 - **Acceptance (on-device, Android):** Allen sign-off 13:51 — 4-scene script (install, happy-path check-in, wrong-password → CHECK-IN FAILED one-tap OK, cancel path) + hideCancel modal check.
 - **GitHub:** PUSHED 13:54 GST on Allen's explicit go — `main aac4242..2dfd349` (29 commits) + tag `v1.1.2` on github.com/Aldubai78/unguided; remote verified via `git ls-remote` (main = 2dfd349, tag ref present); local main in sync with origin.
-- **Follow-up flag:** RELEASE.md's ssh deploy key (`HouseOfFrank@192.168.1.252`) now returns Permission denied (publickey,password) — deployed via CIFS mount + URL end-to-end sha instead. Key/doc needs refresh.
+- **Follow-up flag:** RELEASE.md's ssh deploy key (`HouseOfFrank@192.168.1.252`) now returns Permission denied (publickey,password) — deployed via CIFS mount + URL end-to-end sha instead. Key/doc needs refresh. **(Resolved by the 2026-12-17 audit: deploy docs now specify CIFS-mount + served-URL end-to-end sha verification; key left dead pending Allen's decision.)**
 
 ---
 
