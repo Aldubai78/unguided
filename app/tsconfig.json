@@ -1,11 +1,13 @@
 {
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
     "strict": true,
     "types": ["node"],
     "paths": {
       "expo-modules-core": ["./src/__tests__/stubs/expo-modules-core"]
     }
   },
-  "exclude": ["dougs_backups", "node_modules"]
+  "exclude": ["dougs_backups", "node_modules", "test/quarantine"]
 }
