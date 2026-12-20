@@ -30,6 +30,7 @@
 - **Acceptance (on-device, Android):** Allen sign-off 13:51 — 4-scene script (install, happy-path check-in, wrong-password → CHECK-IN FAILED one-tap OK, cancel path) + hideCancel modal check.
 - **GitHub:** PUSHED 13:54 GST on Allen's explicit go — `main aac4242..2dfd349` (29 commits) + tag `v1.1.2` on github.com/Aldubai78/unguided; remote verified via `git ls-remote` (main = 2dfd349, tag ref present); local main in sync with origin.
 - **Follow-up flag:** RELEASE.md's ssh deploy key (`HouseOfFrank@192.168.1.252`) now returns Permission denied (publickey,password) — deployed via CIFS mount + URL end-to-end sha instead. Key/doc needs refresh. **(Resolved by the 2026-12-17 audit: deploy docs now specify CIFS-mount + served-URL end-to-end sha verification; key left dead pending Allen's decision.)**
+- **GitHub Release + docs push (2026-12-20 17:11 GST):** Release **v1.1.2 published** (github.com/Aldubai78/unguided/releases/tag/v1.1.2; tag → `2dfd349`; asset `app-arm64-v8a-release.apk`, 36,467,267 bytes, aapt2-verified embedded 1.1.2/vc16 + sha256 match before attach; notes: `dougs_backups/release-notes-v1.1.2.md`). `releases/latest` verified = v1.1.2, draft=false, prerelease=false. Also **pushed** the 3 docs/iOS-prep commits `2dfd349..c65db33` on Allen's explicit go (17:10 GST); remote main = `c65db33` verified via `rev-list` 0/0 + `ls-remote`.
 
 ---
 
