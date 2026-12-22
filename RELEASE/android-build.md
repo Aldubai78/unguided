@@ -44,15 +44,19 @@ do NOT regenerate or repair it without Allen).
 ```bash
 DEST=~/NAS/servers/the-storm/static/app
 APK=android/app/build/outputs/apk/release/app-arm64-v8a-release.apk
-# back up the live APK first
+set -e
+# back up both live APKs first
 cp $DEST/unguided-android-latest.apk $DEST/unguided-android-latest.apk.bak-pre-$(date +%Y%m%d)
+cp $DEST/unguided-android.apk $DEST/unguided-android.apk.bak-pre-$(date +%Y%m%d)
 # deploy (latest + generic + version file)
 cp $APK $DEST/unguided-android-latest.apk
 cp $APK $DEST/unguided-android.apk
-printf '1.1.2' > $DEST/androidversion.txt   # whatever this build's versionName is
+printf '1.1.3' > $DEST/androidversion.txt   # whatever this build's versionName is
 # VERIFY END-TO-END over the served URL (host per NETWORK-INFO.md / prior log entries):
-curl -s "http://<storm-host>:8001/static/app/unguided-android-latest.apk" -o /tmp/served.apk
-sha256sum /tmp/served.apk $APK   # must MATCH before calling it shipped
+TMP_SERVED=$(mktemp)
+trap 'rm -f "$TMP_SERVED"' EXIT
+curl --fail --silent --show-error "http://<storm-host>:8001/static/app/unguided-android-latest.apk" -o "$TMP_SERVED"
+sha256sum "$TMP_SERVED" $APK   # must MATCH before calling it shipped
 ```
 
 `the-storm/templates/welcome.html` already points at `/static/app/unguided-android.apk`

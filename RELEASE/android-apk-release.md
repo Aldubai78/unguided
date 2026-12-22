@@ -76,15 +76,19 @@ or repair the key without Allen. The old `cat | ssh` procedure below is retired:
 
 ```bash
 DEST=~/NAS/servers/the-storm/static/app
-# back up the live APK first
-cp $DEST/unguided-android-latest.apk $DEST/unguided-android-latest.apk.bak-pre-<date>
+set -e
+# back up both live APKs first
+cp $DEST/unguided-android-latest.apk $DEST/unguided-android-latest.apk.bak-pre-20261222
+cp $DEST/unguided-android.apk $DEST/unguided-android.apk.bak-pre-20261222
 # deploy: latest + generic + version file (one line, no trailing spaces)
 cp shipped/unguided-android-latest.apk $DEST/unguided-android-latest.apk
 cp shipped/unguided-android.apk $DEST/unguided-android.apk
-printf '1.1.2' > $DEST/androidversion.txt   # this build's versionName
+printf '1.1.3' > $DEST/androidversion.txt   # this build's versionName
 # VERIFY END-TO-END over the served URL (host per NETWORK-INFO.md / prior log entries):
-curl -s "http://<storm-host>:8001/static/app/unguided-android-latest.apk" -o /tmp/served.apk
-sha256sum /tmp/served.apk   # MUST equal the local build sha
+TMP_SERVED=$(mktemp)
+trap 'rm -f "$TMP_SERVED"' EXIT
+curl --fail --silent --show-error "http://<storm-host>:8001/static/app/unguided-android-latest.apk" -o "$TMP_SERVED"
+sha256sum "$TMP_SERVED"   # MUST equal the local build sha
 ```
 **Confirm the NAS sha256 == the local build sha** before calling it shipped.
 
