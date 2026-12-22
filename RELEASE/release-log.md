@@ -24,7 +24,7 @@
 - **APK:** `shipped/unguided-android-20261222-v113-storm-arm64.apk` + `-latest` + generic; 3-way sha256 MATCH `a98443f53c83b96cb96cf7cac3904df94c5ef165ade4df35eb12688c832f2d7a`; aapt2-verified 1.1.3/versionCode 17, `lib/arm64-v8a` only.
 - **Writer gate:** `tsc --noEmit` clean; `npm test` 105/105 + PBKDF2 oracle 4/4. Reviewer gate: 17/17 active probes passed; 2 out-of-scope probes skipped and documented.
 - **Deploy:** NAS `/volume1/Servers/the-storm/static/app/` latest + generic + `androidversion.txt=1.1.3`; both old live APKs backed up `.bak-pre-20261222-191730`. **End-to-end verified:** served latest + generic downloads over `http://192.168.1.252:8001` sha256 == build sha256; served version file reads 1.1.3.
-- **GitHub:** NOT pushed (awaiting explicit go).
+- **GitHub:** PUSHED 19:23 GST on Allen's explicit go — `main 8279216..460ac16` + tag `v1.1.3` (tag → `460ac16`). GitHub Release https://github.com/Aldubai78/unguided/releases/tag/v1.1.3 published; asset `app-arm64-v8a-release.apk` (36,472,439 bytes) downloaded and sha256/aapt2 re-verified == build.
 
 ---
 
