@@ -1,9 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  classifyJoystickTouch,
   classifyJoystickVector,
+  getJoystickDetentGeometry,
+  getJoystickKnobOffset,
+  JOYSTICK_DETENT_GEOMETRY,
   JOYSTICK_GEOMETRY,
+  transitionJoystickDetent,
 } from "../src/pacman/joystick.ts";
+import type { Direction } from "../src/pacman/types.ts";
 
 const MAX_TRAVEL = 100;
 
@@ -118,4 +124,131 @@ test("invalid vectors and travel radii are rejected", () => {
   for (const maxTravel of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
     assert.throws(() => classifyJoystickVector(1, 0, maxTravel), RangeError);
   }
+});
+
+const DETENT_SIZE = 200;
+
+function detentTargetPoint(direction: Direction, size = DETENT_SIZE) {
+  const geometry = getJoystickDetentGeometry(size);
+  const center = size / 2;
+  const offset = geometry.directionTargetOffset;
+  switch (direction) {
+    case "right":
+      return { x: center + offset, y: center };
+    case "down":
+      return { x: center, y: center + offset };
+    case "left":
+      return { x: center - offset, y: center };
+    case "up":
+      return { x: center, y: center - offset };
+  }
+}
+
+test("detent geometry scales fixed target and knob travel ratios", () => {
+  assert.equal(JOYSTICK_DETENT_GEOMETRY.directionTargetOffsetRatio, 0.34);
+  assert.equal(JOYSTICK_DETENT_GEOMETRY.directionTargetRadiusRatio, 0.11);
+  assert.equal(JOYSTICK_DETENT_GEOMETRY.knobTravelRatio, 0.14);
+  const geometry = getJoystickDetentGeometry(DETENT_SIZE);
+  assert.ok(Math.abs(geometry.directionTargetOffset - 68) < 1e-9);
+  assert.ok(Math.abs(geometry.directionTargetRadius - 22) < 1e-9);
+  assert.ok(Math.abs(geometry.knobTravel - 28) < 1e-9);
+});
+
+test("four fixed cardinal touch targets are hit at their centers", () => {
+  const cases: Direction[] = ["right", "down", "left", "up"];
+  for (const direction of cases) {
+    const { x, y } = detentTargetPoint(direction);
+    assert.equal(classifyJoystickTouch(x, y, DETENT_SIZE), direction);
+  }
+});
+
+test("center, diagonals, and space outside targets are dead touches", () => {
+  for (const [x, y] of [
+    [100, 100],
+    [150, 150],
+    [50, 50],
+    [9, 100],
+  ]) {
+    assert.equal(classifyJoystickTouch(x, y, DETENT_SIZE), null);
+  }
+});
+
+test("touch target boundary is inclusive without leaking outside", () => {
+  const { x, y } = detentTargetPoint("left");
+  const radius = getJoystickDetentGeometry(DETENT_SIZE).directionTargetRadius;
+  assert.equal(classifyJoystickTouch(x + radius, y, DETENT_SIZE), "left");
+  assert.equal(
+    classifyJoystickTouch(x + radius + 0.001, y, DETENT_SIZE),
+    null,
+  );
+});
+
+test("detent transitions emit only actual direction changes", () => {
+  assert.deepEqual(transitionJoystickDetent("center", "left"), {
+    detent: "left",
+    directionEvent: "left",
+  });
+  assert.deepEqual(transitionJoystickDetent("left", "left"), {
+    detent: "left",
+    directionEvent: null,
+  });
+  assert.deepEqual(transitionJoystickDetent("left", null), {
+    detent: "left",
+    directionEvent: null,
+  });
+  assert.deepEqual(transitionJoystickDetent("left", "up"), {
+    detent: "up",
+    directionEvent: "up",
+  });
+  assert.deepEqual(transitionJoystickDetent("center", null), {
+    detent: "center",
+    directionEvent: null,
+  });
+});
+
+test("knob offsets are discrete cardinal detents with no analog distance", () => {
+  const travel = getJoystickDetentGeometry(DETENT_SIZE).knobTravel;
+  assert.deepEqual(getJoystickKnobOffset("center", DETENT_SIZE), { x: 0, y: 0 });
+  assert.deepEqual(getJoystickKnobOffset("left", DETENT_SIZE), {
+    x: -travel,
+    y: 0,
+  });
+  assert.deepEqual(getJoystickKnobOffset("up", DETENT_SIZE), {
+    x: 0,
+    y: -travel,
+  });
+  assert.deepEqual(getJoystickKnobOffset("right", DETENT_SIZE), {
+    x: travel,
+    y: 0,
+  });
+  assert.deepEqual(getJoystickKnobOffset("down", DETENT_SIZE), {
+    x: 0,
+    y: travel,
+  });
+});
+
+test("invalid detent touches, sizes, and states are rejected", () => {
+  assert.throws(
+    () => classifyJoystickTouch(Number.NaN, 0, DETENT_SIZE),
+    RangeError,
+  );
+  assert.throws(
+    () => classifyJoystickTouch(0, Number.POSITIVE_INFINITY, DETENT_SIZE),
+    RangeError,
+  );
+  for (const size of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.throws(() => getJoystickDetentGeometry(size), RangeError);
+  }
+  assert.throws(
+    () => getJoystickKnobOffset("diagonal" as Direction, DETENT_SIZE),
+    RangeError,
+  );
+  assert.throws(
+    () => transitionJoystickDetent("diagonal" as Direction, null),
+    RangeError,
+  );
+  assert.throws(
+    () => transitionJoystickDetent("center", "diagonal" as Direction),
+    RangeError,
+  );
 });

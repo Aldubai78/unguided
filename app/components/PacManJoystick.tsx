@@ -6,10 +6,16 @@ import {
   StyleSheet,
   Text,
   View,
-  type TextStyle,
+  type ViewStyle,
 } from "react-native";
 import * as Haptics from "expo-haptics";
-import { classifyJoystickVector } from "../src/pacman/joystick";
+import {
+  classifyJoystickTouch,
+  getJoystickDetentGeometry,
+  getJoystickKnobOffset,
+  transitionJoystickDetent,
+  type JoystickDetent,
+} from "../src/pacman/joystick";
 import type { Direction } from "../src/pacman/types";
 
 const ARROWS: Record<Direction, string> = {
@@ -19,28 +25,29 @@ const ARROWS: Record<Direction, string> = {
   right: "▶",
 };
 
-function arrowPosition(
+function directionTargetPosition(
   direction: Direction,
   size: number,
-  arrowSize: number,
-  offset: number,
-): TextStyle {
-  const cross = (size - arrowSize) / 2;
-  const base: TextStyle = {
-    width: arrowSize,
-    height: arrowSize,
-    textAlign: "center",
+  targetRadius: number,
+  targetOffset: number,
+): ViewStyle {
+  const center = size / 2;
+  const x =
+    center +
+    (direction === "left" ? -targetOffset : direction === "right" ? targetOffset : 0);
+  const y =
+    center +
+    (direction === "up" ? -targetOffset : direction === "down" ? targetOffset : 0);
+  return {
+    position: "absolute",
+    width: targetRadius * 2,
+    height: targetRadius * 2,
+    borderRadius: targetRadius,
+    left: x - targetRadius,
+    top: y - targetRadius,
+    alignItems: "center",
+    justifyContent: "center",
   };
-  switch (direction) {
-    case "up":
-      return { ...base, top: offset, left: cross };
-    case "down":
-      return { ...base, bottom: offset, left: cross };
-    case "left":
-      return { ...base, top: cross, left: offset };
-    case "right":
-      return { ...base, top: cross, right: offset };
-  }
 }
 
 interface PacManJoystickProps {
@@ -106,29 +113,26 @@ export default function PacManJoystick({
       if (!Number.isFinite(locationX) || !Number.isFinite(locationY)) return;
 
       const currentSize = sizeRef.current;
-      const knobSize = Math.max(44, Math.round(currentSize * 0.28));
-      const maxTravel = Math.max(24, (currentSize - knobSize) / 2 - 8);
-      const dx = locationX - currentSize / 2;
-      const dy = locationY - currentSize / 2;
-      const distance = Math.hypot(dx, dy);
-      const clampScale = distance > maxTravel ? maxTravel / distance : 1;
+      const touchedDirection = classifyJoystickTouch(
+        locationX,
+        locationY,
+        currentSize,
+      );
+      const currentDetent: JoystickDetent =
+        activeDirectionRef.current ?? "center";
+      const transition = transitionJoystickDetent(
+        currentDetent,
+        touchedDirection,
+      );
+      if (transition.directionEvent === null) return;
 
-      knob.setValue({ x: dx * clampScale, y: dy * clampScale });
-
-      const reading = classifyJoystickVector(dx, dy, maxTravel);
-      if (reading.direction === null) {
-        if (activeDirectionRef.current !== null) {
-          activeDirectionRef.current = null;
-          setActiveDirection(null);
-        }
-        return;
-      }
-
-      if (activeDirectionRef.current === reading.direction) return;
-
-      activeDirectionRef.current = reading.direction;
-      setActiveDirection(reading.direction);
-      onDirectionRef.current(reading.direction);
+      activeDirectionRef.current = transition.directionEvent;
+      setActiveDirection(transition.directionEvent);
+      knob.stopAnimation();
+      knob.setValue(
+        getJoystickKnobOffset(transition.directionEvent, currentSize),
+      );
+      onDirectionRef.current(transition.directionEvent);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     },
     [knob],
@@ -150,6 +154,7 @@ export default function PacManJoystick({
           activeDirectionRef.current = null;
           setActiveDirection(null);
           knob.stopAnimation();
+          knob.setValue({ x: 0, y: 0 });
           updateFromTouch(
             event.nativeEvent.locationX,
             event.nativeEvent.locationY,
@@ -172,10 +177,12 @@ export default function PacManJoystick({
     [knob, resetGesture, updateFromTouch],
   );
 
-  const knobSize = Math.max(44, Math.round(size * 0.28));
-  const arrowSize = Math.max(18, Math.round(size * 0.16));
-  const arrowOffset = Math.max(6, Math.round(size * 0.06));
-  const arrowFontSize = Math.max(16, Math.round(size * 0.14));
+  const detentGeometry = getJoystickDetentGeometry(size);
+  const knobSize = Math.max(44, Math.round(size * 0.24));
+  const arrowFontSize = Math.max(
+    16,
+    Math.round(detentGeometry.directionTargetRadius * 0.9),
+  );
 
   return (
     <View
@@ -188,19 +195,27 @@ export default function PacManJoystick({
       {...panResponder.panHandlers}
     >
       {(["up", "down", "left", "right"] as const).map((direction) => (
-        <Text
+        <View
           key={direction}
           pointerEvents="none"
-          allowFontScaling={false}
           style={[
-            styles.arrow,
-            arrowPosition(direction, size, arrowSize, arrowOffset),
-            { fontSize: arrowFontSize },
-            activeDirection === direction && styles.arrowActive,
+            styles.directionTarget,
+            directionTargetPosition(
+              direction,
+              size,
+              detentGeometry.directionTargetRadius,
+              detentGeometry.directionTargetOffset,
+            ),
+            activeDirection === direction && styles.directionTargetActive,
           ]}
         >
-          {ARROWS[direction]}
-        </Text>
+          <Text
+            allowFontScaling={false}
+            style={[styles.arrow, { fontSize: arrowFontSize }]}
+          >
+            {ARROWS[direction]}
+          </Text>
+        </View>
       ))}
       <Animated.View
         pointerEvents="none"
@@ -231,12 +246,20 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   arrow: {
-    position: "absolute",
     color: "#666",
     fontWeight: "900",
     includeFontPadding: false,
+    textAlign: "center",
   },
-  arrowActive: { color: "#ffe600" },
+  directionTarget: {
+    backgroundColor: "#181818",
+    borderWidth: 1,
+    borderColor: "#333",
+  },
+  directionTargetActive: {
+    backgroundColor: "#2a2600",
+    borderColor: "#ffe600",
+  },
   knob: {
     position: "absolute",
     backgroundColor: "#ff0000",

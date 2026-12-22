@@ -61,3 +61,129 @@ export function classifyJoystickVector(
 
   return { zone: "dead", direction: null };
 }
+
+/**
+ * Discrete four-way joystick model.
+ *
+ * The UI uses fixed cardinal touch targets rather than analog knob travel.
+ * Dead space never changes the current detent; only entering a direction
+ * target can select a new one. The previous vector classifier above remains
+ * for compatibility with its existing tests and review probes.
+ */
+export type JoystickDetent = "center" | Direction;
+
+export interface JoystickDetentTransition {
+  detent: JoystickDetent;
+  directionEvent: Direction | null;
+}
+
+export const JOYSTICK_DETENT_GEOMETRY = {
+  directionTargetOffsetRatio: 0.34,
+  directionTargetRadiusRatio: 0.11,
+  knobTravelRatio: 0.14,
+} as const;
+
+export interface JoystickDetentGeometry {
+  size: number;
+  directionTargetOffset: number;
+  directionTargetRadius: number;
+  knobTravel: number;
+}
+
+const TOUCH_TARGET_EPSILON = 1e-9;
+
+function assertJoystickSize(size: number): void {
+  if (!Number.isFinite(size) || size <= 0) {
+    throw new RangeError("Joystick size must be a positive finite number");
+  }
+}
+
+export function getJoystickDetentGeometry(
+  size: number,
+): JoystickDetentGeometry {
+  assertJoystickSize(size);
+  return {
+    size,
+    directionTargetOffset: size * JOYSTICK_DETENT_GEOMETRY.directionTargetOffsetRatio,
+    directionTargetRadius: size * JOYSTICK_DETENT_GEOMETRY.directionTargetRadiusRatio,
+    knobTravel: size * JOYSTICK_DETENT_GEOMETRY.knobTravelRatio,
+  };
+}
+
+/** Return the fixed cardinal touch target containing a point, if any. */
+export function classifyJoystickTouch(
+  locationX: number,
+  locationY: number,
+  size: number,
+): Direction | null {
+  if (!Number.isFinite(locationX) || !Number.isFinite(locationY)) {
+    throw new RangeError("Joystick touch coordinates must be finite");
+  }
+
+  const geometry = getJoystickDetentGeometry(size);
+  const center = size / 2;
+  const offset = geometry.directionTargetOffset;
+  const targets: ReadonlyArray<readonly [Direction, number, number]> = [
+    ["right", center + offset, center],
+    ["down", center, center + offset],
+    ["left", center - offset, center],
+    ["up", center, center - offset],
+  ];
+
+  let match: Direction | null = null;
+  let matchDistance = Number.POSITIVE_INFINITY;
+  for (const [direction, x, y] of targets) {
+    const distance = Math.hypot(locationX - x, locationY - y);
+    if (
+      distance <= geometry.directionTargetRadius + TOUCH_TARGET_EPSILON &&
+      distance < matchDistance
+    ) {
+      match = direction;
+      matchDistance = distance;
+    }
+  }
+  return match;
+}
+
+/**
+ * Advance the visual detent without emitting duplicate direction events.
+ * Null touches are dead space and preserve the current detent.
+ */
+export function transitionJoystickDetent(
+  current: JoystickDetent,
+  touchedDirection: Direction | null,
+): JoystickDetentTransition {
+  if (current !== "center" && !CARDINALS.includes(current)) {
+    throw new RangeError("Invalid current joystick detent");
+  }
+  if (touchedDirection !== null && !CARDINALS.includes(touchedDirection)) {
+    throw new RangeError("Invalid touched joystick direction");
+  }
+
+  if (touchedDirection === null || current === touchedDirection) {
+    return { detent: current, directionEvent: null };
+  }
+  return { detent: touchedDirection, directionEvent: touchedDirection };
+}
+
+/** Fixed knob offset for a detent; touch distance never affects this value. */
+export function getJoystickKnobOffset(
+  detent: JoystickDetent,
+  size: number,
+): { x: number; y: number } {
+  const travel = getJoystickDetentGeometry(size).knobTravel;
+  switch (detent) {
+    case "center":
+      return { x: 0, y: 0 };
+    case "right":
+      return { x: travel, y: 0 };
+    case "down":
+      return { x: 0, y: travel };
+    case "left":
+      return { x: -travel, y: 0 };
+    case "up":
+      return { x: 0, y: -travel };
+    default:
+      throw new RangeError("Invalid joystick detent");
+  }
+}
