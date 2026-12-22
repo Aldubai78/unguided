@@ -114,24 +114,24 @@ export function getJoystickDetentGeometry(
 function classifyJoystickTargets(
   locationX: number,
   locationY: number,
-  geometry: JoystickDetentGeometry,
-  targetRadius: number,
+  size: number,
+  targetRadiusRatio: number,
 ): Direction | null {
   if (!Number.isFinite(locationX) || !Number.isFinite(locationY)) {
     throw new RangeError("Joystick touch coordinates must be finite");
   }
+  assertJoystickSize(size);
 
-  const { size } = geometry;
-  const center = size / 2;
-  if (
-    center === 0 ||
-    geometry.directionTargetOffset === 0 ||
-    targetRadius === 0
-  ) {
+  // Normalize before doing geometry: subnormal sizes must not collapse target
+  // offsets/radii into one another, and huge sizes must not overflow distances.
+  const normalizedX = locationX / size;
+  const normalizedY = locationY / size;
+  if (!Number.isFinite(normalizedX) || !Number.isFinite(normalizedY)) {
     return null;
   }
-  const tolerance = Number.EPSILON * size * 8;
-  const offset = geometry.directionTargetOffset;
+  const center = 0.5;
+  const offset = JOYSTICK_DETENT_GEOMETRY.directionTargetOffsetRatio;
+  const tolerance = Number.EPSILON * 8;
   const targets: ReadonlyArray<readonly [Direction, number, number]> = [
     ["right", center + offset, center],
     ["down", center, center + offset],
@@ -142,9 +142,9 @@ function classifyJoystickTargets(
   let match: Direction | null = null;
   let matchDistance = Number.POSITIVE_INFINITY;
   for (const [direction, x, y] of targets) {
-    const distance = Math.hypot(locationX - x, locationY - y);
+    const distance = Math.hypot(normalizedX - x, normalizedY - y);
     if (
-      distance <= targetRadius + tolerance &&
+      distance <= targetRadiusRatio + tolerance &&
       distance < matchDistance
     ) {
       match = direction;
@@ -160,12 +160,11 @@ export function classifyJoystickTouch(
   locationY: number,
   size: number,
 ): Direction | null {
-  const geometry = getJoystickDetentGeometry(size);
   return classifyJoystickTargets(
     locationX,
     locationY,
-    geometry,
-    geometry.directionTargetRadius,
+    size,
+    JOYSTICK_DETENT_GEOMETRY.directionTargetRadiusRatio,
   );
 }
 
@@ -175,12 +174,11 @@ export function classifyJoystickHit(
   locationY: number,
   size: number,
 ): Direction | null {
-  const geometry = getJoystickDetentGeometry(size);
   return classifyJoystickTargets(
     locationX,
     locationY,
-    geometry,
-    geometry.hitTargetRadius,
+    size,
+    JOYSTICK_DETENT_GEOMETRY.hitTargetRadiusRatio,
   );
 }
 

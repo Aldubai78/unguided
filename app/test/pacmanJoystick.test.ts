@@ -245,6 +245,19 @@ test("enlarged hit classifier handles tiny sizes and rejects invalid input", () 
   );
 });
 
+test("subnormal sizes keep center and diagonal dead space safe", () => {
+  for (const size of [4 * Number.MIN_VALUE, 10 * Number.MIN_VALUE]) {
+    const center = size / 2;
+    const geometry = getJoystickDetentGeometry(size);
+    const step = Math.max(Number.MIN_VALUE, geometry.directionTargetOffset / 2);
+    assert.equal(classifyJoystickHit(center, center, size), null);
+    assert.equal(
+      classifyJoystickHit(center + step, center + step, size),
+      null,
+    );
+  }
+});
+
 test("detent transitions emit only actual direction changes", () => {
   assert.deepEqual(transitionJoystickDetent("center", "left"), {
     detent: "left",
