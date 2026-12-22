@@ -16,6 +16,18 @@
 
 
 
+## 1.1.3 — 2026-12-22 — 19:16 GST (Storm deployment)
+
+**Android: 1.1.3 (versionCode 17) · iOS: unchanged**
+- **App:** Pac-Man joystick larger hit area + swipe-back disabled during joystick input; Snake welcome title shortened to SNAKE.
+- **Version source:** `app.json` / `build.gradle` / `config/app-config.ts` = 1.1.3; Android `versionCode 17`.
+- **APK:** `shipped/unguided-android-20261222-v113-storm-arm64.apk` + `-latest` + generic; 3-way sha256 MATCH `a98443f53c83b96cb96cf7cac3904df94c5ef165ade4df35eb12688c832f2d7a`; aapt2-verified 1.1.3/versionCode 17, `lib/arm64-v8a` only.
+- **Writer gate:** `tsc --noEmit` clean; `npm test` 105/105 + PBKDF2 oracle 4/4. Reviewer gate: 17/17 active probes passed; 2 out-of-scope probes skipped and documented.
+- **Deploy:** NAS `/volume1/Servers/the-storm/static/app/` latest + generic + `androidversion.txt=1.1.3`; both old live APKs backed up `.bak-pre-20261222-191730`. **End-to-end verified:** served latest + generic downloads over `http://192.168.1.252:8001` sha256 == build sha256; served version file reads 1.1.3.
+- **GitHub:** NOT pushed (awaiting explicit go).
+
+---
+
 ## 1.1.2 — 2026-12-17 — 13:53 GST (Sync-safety line ships: check-in pre-flight + backup-stats + wrong-password fix + test-net gate)
 
 **Android: 1.1.2 (versionCode 16) · iOS: unchanged (1.1.0 — no iOS build this round)**
