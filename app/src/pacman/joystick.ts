@@ -80,6 +80,7 @@ export interface JoystickDetentTransition {
 export const JOYSTICK_DETENT_GEOMETRY = {
   directionTargetOffsetRatio: 0.34,
   directionTargetRadiusRatio: 0.11,
+  hitTargetRadiusRatio: 0.16,
   knobTravelRatio: 0.14,
 } as const;
 
@@ -87,6 +88,7 @@ export interface JoystickDetentGeometry {
   size: number;
   directionTargetOffset: number;
   directionTargetRadius: number;
+  hitTargetRadius: number;
   knobTravel: number;
 }
 
@@ -104,26 +106,27 @@ export function getJoystickDetentGeometry(
     size,
     directionTargetOffset: size * JOYSTICK_DETENT_GEOMETRY.directionTargetOffsetRatio,
     directionTargetRadius: size * JOYSTICK_DETENT_GEOMETRY.directionTargetRadiusRatio,
+    hitTargetRadius: size * JOYSTICK_DETENT_GEOMETRY.hitTargetRadiusRatio,
     knobTravel: size * JOYSTICK_DETENT_GEOMETRY.knobTravelRatio,
   };
 }
 
-/** Return the fixed cardinal touch target containing a point, if any. */
-export function classifyJoystickTouch(
+function classifyJoystickTargets(
   locationX: number,
   locationY: number,
-  size: number,
+  geometry: JoystickDetentGeometry,
+  targetRadius: number,
 ): Direction | null {
   if (!Number.isFinite(locationX) || !Number.isFinite(locationY)) {
     throw new RangeError("Joystick touch coordinates must be finite");
   }
 
-  const geometry = getJoystickDetentGeometry(size);
+  const { size } = geometry;
   const center = size / 2;
   if (
     center === 0 ||
     geometry.directionTargetOffset === 0 ||
-    geometry.directionTargetRadius === 0
+    targetRadius === 0
   ) {
     return null;
   }
@@ -141,7 +144,7 @@ export function classifyJoystickTouch(
   for (const [direction, x, y] of targets) {
     const distance = Math.hypot(locationX - x, locationY - y);
     if (
-      distance <= geometry.directionTargetRadius + tolerance &&
+      distance <= targetRadius + tolerance &&
       distance < matchDistance
     ) {
       match = direction;
@@ -149,6 +152,36 @@ export function classifyJoystickTouch(
     }
   }
   return match;
+}
+
+/** Legacy visual-target classifier retained for compatibility with existing probes. */
+export function classifyJoystickTouch(
+  locationX: number,
+  locationY: number,
+  size: number,
+): Direction | null {
+  const geometry = getJoystickDetentGeometry(size);
+  return classifyJoystickTargets(
+    locationX,
+    locationY,
+    geometry,
+    geometry.directionTargetRadius,
+  );
+}
+
+/** Actual UI hit test: enlarged invisible targets, unchanged visible buttons. */
+export function classifyJoystickHit(
+  locationX: number,
+  locationY: number,
+  size: number,
+): Direction | null {
+  const geometry = getJoystickDetentGeometry(size);
+  return classifyJoystickTargets(
+    locationX,
+    locationY,
+    geometry,
+    geometry.hitTargetRadius,
+  );
 }
 
 /**

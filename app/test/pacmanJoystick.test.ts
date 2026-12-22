@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   classifyJoystickTouch,
+  classifyJoystickHit,
   classifyJoystickVector,
   getJoystickDetentGeometry,
   getJoystickKnobOffset,
@@ -147,10 +148,12 @@ function detentTargetPoint(direction: Direction, size = DETENT_SIZE) {
 test("detent geometry scales fixed target and knob travel ratios", () => {
   assert.equal(JOYSTICK_DETENT_GEOMETRY.directionTargetOffsetRatio, 0.34);
   assert.equal(JOYSTICK_DETENT_GEOMETRY.directionTargetRadiusRatio, 0.11);
+  assert.equal(JOYSTICK_DETENT_GEOMETRY.hitTargetRadiusRatio, 0.16);
   assert.equal(JOYSTICK_DETENT_GEOMETRY.knobTravelRatio, 0.14);
   const geometry = getJoystickDetentGeometry(DETENT_SIZE);
   assert.ok(Math.abs(geometry.directionTargetOffset - 68) < 1e-9);
   assert.ok(Math.abs(geometry.directionTargetRadius - 22) < 1e-9);
+  assert.ok(Math.abs(geometry.hitTargetRadius - 32) < 1e-9);
   assert.ok(Math.abs(geometry.knobTravel - 28) < 1e-9);
 });
 
@@ -180,6 +183,65 @@ test("touch target boundary is inclusive without leaking outside", () => {
   assert.equal(
     classifyJoystickTouch(x + radius + 0.001, y, DETENT_SIZE),
     null,
+  );
+});
+
+test("enlarged hit targets exceed visual targets without changing visuals", () => {
+  const geometry = getJoystickDetentGeometry(DETENT_SIZE);
+  const { x, y } = detentTargetPoint("right");
+  assert.equal(
+    classifyJoystickTouch(x + geometry.directionTargetRadius + 1, y, DETENT_SIZE),
+    null,
+  );
+  assert.equal(
+    classifyJoystickHit(x + geometry.directionTargetRadius + 1, y, DETENT_SIZE),
+    "right",
+  );
+  assert.equal(
+    classifyJoystickHit(x + geometry.hitTargetRadius, y, DETENT_SIZE),
+    "right",
+  );
+  assert.equal(
+    classifyJoystickHit(x + geometry.hitTargetRadius + 0.001, y, DETENT_SIZE),
+    null,
+  );
+});
+
+test("enlarged hit targets preserve dead space and do not overlap", () => {
+  const geometry = getJoystickDetentGeometry(DETENT_SIZE);
+  assert.ok(
+    geometry.directionTargetOffset + geometry.hitTargetRadius <=
+      DETENT_SIZE / 2 + 1e-9,
+  );
+  assert.ok(
+    2 * geometry.hitTargetRadius <
+      Math.SQRT2 * geometry.directionTargetOffset,
+  );
+  for (const [x, y] of [
+    [100, 100],
+    [150, 150],
+    [50, 50],
+    [20, 20],
+  ]) {
+    assert.equal(classifyJoystickHit(x, y, DETENT_SIZE), null);
+  }
+  for (const direction of ["right", "down", "left", "up"] as const) {
+    const point = detentTargetPoint(direction);
+    assert.equal(classifyJoystickHit(point.x, point.y, DETENT_SIZE), direction);
+  }
+});
+
+test("enlarged hit classifier handles tiny sizes and rejects invalid input", () => {
+  for (const size of [Number.MIN_VALUE, 1e-10, 1, DETENT_SIZE, Number.MAX_VALUE / 4]) {
+    assert.equal(classifyJoystickHit(size / 2, size / 2, size), null);
+  }
+  for (const size of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.throws(() => classifyJoystickHit(0, 0, size), RangeError);
+  }
+  assert.throws(() => classifyJoystickHit(Number.NaN, 0, DETENT_SIZE), RangeError);
+  assert.throws(
+    () => classifyJoystickHit(0, Number.POSITIVE_INFINITY, DETENT_SIZE),
+    RangeError,
   );
 });
 

@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import {
-  classifyJoystickTouch,
+  classifyJoystickHit,
   getJoystickDetentGeometry,
   getJoystickKnobOffset,
   transitionJoystickDetent,
@@ -119,7 +119,7 @@ export default function PacManJoystick({
       if (!Number.isFinite(locationX) || !Number.isFinite(locationY)) return;
 
       const currentSize = sizeRef.current;
-      const touchedDirection = classifyJoystickTouch(
+      const touchedDirection = classifyJoystickHit(
         locationX,
         locationY,
         currentSize,
