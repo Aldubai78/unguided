@@ -146,7 +146,15 @@ function Authed() {
           <Stack.Screen name="Calc" component={CalculatorScreen} options={{ title: "Percentage Calculator" }} />
           <Stack.Screen name="Timer" component={TimerScreen} options={{ title: "Timer" }} />
           <Stack.Screen name="Snake" component={SnakeScreen} />
-          <Stack.Screen name="PacMan" component={PacManScreen} options={{ title: "Pac-Man" }} />
+          <Stack.Screen
+            name="PacMan"
+            component={PacManScreen}
+            options={{
+              title: "Pac-Man",
+              // Joystick swipes must not trigger native-stack swipe-back to Snake.
+              gestureEnabled: false,
+            }}
+          />
           <Stack.Screen
             name="Chamber"
             component={ChamberRoom}
