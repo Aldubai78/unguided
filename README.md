@@ -20,9 +20,11 @@ the source of truth, the server is a backup.
 - **Percentage calculator** — 1RM (Brzycki), % of 1RM, estimated 1RM from reps
 - **Timer** — workout timer with audio cues
 - **Chamber of Chaos** — live chat room (WebSocket)
-- **Pac-Man** — canvas game with maze, ghosts, power pellets
 - **Snake** — canvas game with RX/Scaled modes
 - **Profile** — member info, sign out, data export
+- **Easter Egg** — 5 step Easter egg to reveal Pac-Man game
+- **Pac-Man** — canvas game with maze, ghosts, power pellets
+- **World Wide Top 10 Leaderboard** — independently syncable for Snake and Pac-Man
 
 ## 🏗️ Architecture
 
@@ -32,7 +34,6 @@ the source of truth, the server is a backup.
 - Manual sync **full-adopts** the phone's complete dataset onto the server (replace, no merge)
 - Deletions propagate by omission — a record not sent is dropped
 - No auto-sync, no conflict resolution, no UUIDs, no soft-delete
-- Sync is one direction: phone → server
 
 **Stack:** React Native (Expo) · TypeScript · expo-secure-store · expo-document-picker ·
 expo-file-system · WebSocket · Canvas (games)
@@ -67,9 +68,7 @@ The app talks to the **NAS Storm server** (`192.168.1.252:8001`, Docker containe
 
 All `/app/*` are gate-exempt (no entry gate) but auth-gated by `X-Gym-Token`.
 
-**Public URL (release builds):** `https://storm.houseoffrank.duckdns.org` — DuckDNS/NPM pointing at the NAS Storm server. Replaced the old Tailscale Funnel (`hofserver.tailcf3f27.ts.net:8443`) on 2026-11-25; the funnel is deprecated.
-
-> **Note (2026-11-25):** The old DougLabs Sandbox (port 8002) is retired. The NAS is the permanent backend home. The PC's `douglabs_sandbox/` is now reference-only.
+**Public URL (release builds):** `https://storm.houseoffrank.duckdns.org` — DuckDNS/NPM pointing at the NAS Storm server.
 
 ## 🚀 Development
 
@@ -91,10 +90,6 @@ cd app
 ./android/gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
 ```
 APK: `app/android/app/build/outputs/apk/release/app-release.apk` (30 MB, arm64-v8a).
-
-### iOS (device)
-Xcode project in `app/ios/`. Requires Apple developer account + signing config.
-See `app/README-IOS-BUILD.md`.
 
 ### Expo Go (quick iOS/iPad test)
 `cd app && npx expo start` → scan QR with Expo Go. Requires Tailscale funnel URL
@@ -120,16 +115,3 @@ cd app && npx tsx test/timerEngine.test.ts
 | [`app/AUTH-SPEC.md`](app/AUTH-SPEC.md) | Auth model (PBKDF2, SecureStore, token lifecycle) |
 | [`app/AGENTS.md`](app/AGENTS.md) | App-level agent instructions |
 
-## 🦈 Phase history
-
-| Phase | What | Status |
-|-------|------|--------|
-| 0 | 8002 sandbox copy | ✅ |
-| 1 | Verify core (572 fixtures) | ✅ |
-| 2.0 | Server prep (`/app/*` endpoints) | ✅ |
-| 2.1 | Browser app (Expo, web) | ✅ |
-| 2.8 | Logic truth on real storage | ✅ |
-| 3.0 | Build the OpenGym app (14 screens) | ✅ |
-| 3.8 | Device (Android APK + iOS) | ✅ |
-| 4 | Stella Scenario (acceptance test) | ✅ |
-| 5 | Fold back + ship (8001) | ✅ |
