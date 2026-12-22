@@ -528,7 +528,7 @@ export default function SnakeScreen({ navigation }: any) {
           {gated && s.state !== "gameover" && (
             <View style={[styles.overlay, { width: boardW, height: boardH }]} testID="snake-welcome">
               <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.welcomeEmoji}>🐍</Text>
-              <Text {...oneLine} maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.overlayTitle}>SNAKE GAME</Text>
+              <Text {...oneLine} maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.overlayTitle}>SNAKE</Text>
               {high > 0 && (
                 <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.bestChip}>
                   BEST <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.scoreVal}>{String(high).padStart(3, "0")}</Text>
