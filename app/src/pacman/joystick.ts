@@ -90,8 +90,6 @@ export interface JoystickDetentGeometry {
   knobTravel: number;
 }
 
-const TOUCH_TARGET_EPSILON = 1e-9;
-
 function assertJoystickSize(size: number): void {
   if (!Number.isFinite(size) || size <= 0) {
     throw new RangeError("Joystick size must be a positive finite number");
@@ -122,6 +120,14 @@ export function classifyJoystickTouch(
 
   const geometry = getJoystickDetentGeometry(size);
   const center = size / 2;
+  if (
+    center === 0 ||
+    geometry.directionTargetOffset === 0 ||
+    geometry.directionTargetRadius === 0
+  ) {
+    return null;
+  }
+  const tolerance = Number.EPSILON * size * 8;
   const offset = geometry.directionTargetOffset;
   const targets: ReadonlyArray<readonly [Direction, number, number]> = [
     ["right", center + offset, center],
@@ -135,7 +141,7 @@ export function classifyJoystickTouch(
   for (const [direction, x, y] of targets) {
     const distance = Math.hypot(locationX - x, locationY - y);
     if (
-      distance <= geometry.directionTargetRadius + TOUCH_TARGET_EPSILON &&
+      distance <= geometry.directionTargetRadius + tolerance &&
       distance < matchDistance
     ) {
       match = direction;

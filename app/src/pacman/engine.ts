@@ -173,6 +173,7 @@ export function createGame(level = 1): GameState {
     pacDir: "left",
     pacQueuedDir: null,
     pacDirBuffer: [],
+    pacMidTickTurn: false,
     pacMouthOpen: true,
     ghosts,
     frightActive: false,
@@ -236,27 +237,34 @@ export function tryMidTickTurn(state: GameState, grid: Cell[][], alpha: number):
     state.pacDir = want;
     state.pacDirBuffer = state.pacDirBuffer.slice(1);
     state.pacQueuedDir = state.pacDirBuffer[0] ?? null;
+    state.pacMidTickTurn = true;
     return;
   }
   if (alpha > 0.05) return; // mid-slide: wait until he lands on the cell
   const nc = state.pac.col + DIRS[want].col;
   const nr = state.pac.row + DIRS[want].row;
   if (!isWalkableForPac(grid, nc, nr)) return; // wall — keep buffered for next tick
-  // Consume the buffer entry and turn.
+  // Consume only the applied entry. The following step must not apply older
+  // buffered entries over this mid-tick turn.
   state.pacDir = want;
   state.pacDirBuffer = state.pacDirBuffer.slice(1);
   state.pacQueuedDir = state.pacDirBuffer[0] ?? null;
+  state.pacMidTickTurn = true;
 }
 
 // --- Movement ---
 function movePac(state: GameState, grid: Cell[][]): void {
   state.pacPrev = { ...state.pac };
 
+  const skipBufferedTurn = state.pacMidTickTurn === true;
+  state.pacMidTickTurn = false;
+
   // Try buffered directions first (turn if possible). Newest-first buffer
   // (Allen 2026-12-14): try each buffered press until one is legal; only
   // the successful one is consumed, so a wall-blocked press stays buffered
   // for the next tick (classic arcade ~1-tick grace, now multi-press deep).
   for (let i = 0; i < state.pacDirBuffer.length; i++) {
+    if (skipBufferedTurn) break;
     const qd = state.pacDirBuffer[i];
     const nc = state.pac.col + DIRS[qd].col;
     const nr = state.pac.row + DIRS[qd].row;
@@ -768,6 +776,7 @@ export function step(state: GameState, grid: Cell[][]): void {
         state.pacDir = "left";
         state.pacQueuedDir = null;
         state.pacDirBuffer = [];
+        state.pacMidTickTurn = false;
         for (let i = 0; i < state.ghosts.length; i++) {
           state.ghosts[i].pos = { ...GHOST_STARTS[i] };
           state.ghosts[i].prevPos = { ...GHOST_STARTS[i] };

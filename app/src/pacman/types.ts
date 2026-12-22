@@ -40,6 +40,7 @@ export interface GameState {
   // Input buffer (Allen 2026-12-14): last N presses, newest first, so quick
   // double-taps around a corner aren't swallowed by a single-slot buffer.
   pacDirBuffer: Direction[];
+  pacMidTickTurn: boolean; // suppress older buffered turns for one step
   pacMouthOpen: boolean; // for animation
   // Ghosts
   ghosts: Ghost[];
