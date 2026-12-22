@@ -4,9 +4,8 @@
 // Keyboard input (arrows + WASD) with buffered turns.
 // SVG renderer: 28×31 grid, all vector, no sprites.
 import React, { useEffect, useRef, useState, useCallback } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, useWindowDimensions, Platform, type ViewStyle } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, useWindowDimensions, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import * as Haptics from "expo-haptics";
 import { Svg, Rect, Circle, Path, G, Text as SvgText } from "react-native-svg";
 import { MazeWalls } from "../src/pacman/MazeWalls";
 import {
@@ -35,6 +34,7 @@ import {
 } from "../src/audio/sounds";
 import type { Direction, Ghost, GameState, GameEvent } from "../src/pacman/types";
 import WWT10Overlay from "../components/WWT10Overlay";
+import PacManJoystick from "../components/PacManJoystick";
 import { getBoundMemberId } from "../src/pacmanProgress";
 
 import { oneLine, CHROME_MAX_SCALE } from "../src/textFit";
@@ -184,49 +184,34 @@ export default function PacManScreen() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
-  // ── Layout budget v2 (Allen 2026-12-14, device-aware) ──────────────────
-  // Symptom: iPad = maze too big / D-pads fine; phone = maze great but dead
-  // space at the bottom (D-pads too small). Root cause: the board was purely
-  // width-driven. Fix: device-aware budget —
-  //   * TABLET (width ≥ 600): cap the maze (≤ 62% of width, ≤ 52% of height)
-  //     so the footer gets generous room; D-pad zones cap at 240px (thumb-
-  //     sized, not arcade-panel-sized) and the footer centres them.
-  //   * PHONE: board stays full-width; leftover height after HUD + D-pads is
-  //     SPLIT — the maze keeps a share, the rest grows the D-pad zones (capped
-  //     so the 0.40 ratio Allen locked stays sane).
+  // ── Layout budget: HUD → maze → one centered joystick ─────────────────
   const isTablet = width >= 600;
-  const dpadCentreGap = 6;  // between the two pads (was 12 — Allen: gap in
-  const dpadEdgePad = 4;    // the middle; tightened 2026-12-14 so buttons grow)
+  const showJoystick = Platform.OS !== "web";
   const hudReserve = 44 + insets.top; // single score row (info merged inline)
+  const joystickSize = showJoystick
+    ? Math.floor(Math.min(isTablet ? 240 : 200, Math.max(120, height * 0.24)))
+    : 0;
+  const footerReserve = showJoystick ? joystickSize + 12 : 0;
 
-  // D-pad zone width: phones use the full width; tablets cap at 240px/zone.
-  const dpadZoneW = isTablet
-    ? Math.min(240, Math.floor((width - dpadCentreGap - dpadEdgePad * 2) / 2))
-    : Math.floor((width - dpadCentreGap - dpadEdgePad * 2) / 2);
-  // Rectangle ratio: 0.40 was Allen's "winning height", now +10% → 0.44
-  // (2026-12-14: "still a lot of space at the bottom"). On phones the zone
-  // can grow further from leftover space (below).
-  let dpadZoneH = Math.floor(dpadZoneW * 0.44);
-
-  // Board: tablets cap hard; phones are width-driven but capped by remaining
-  // height. Width follows height to keep the native 28:29 ratio (no distortion).
-  const tabletBoardW = Math.min(width, width * 0.62, height * 0.52 * (COLS / ROWS));
+  // Keep the arcade aspect ratio while reserving room for the joystick.
+  const availableBoardH = Math.max(
+    0,
+    height - hudReserve - footerReserve - 12,
+  );
+  const tabletBoardW = Math.min(
+    width,
+    width * 0.62,
+    height * 0.52 * (COLS / ROWS),
+    availableBoardH * (COLS / ROWS),
+  );
   let boardW: number, boardH: number;
   if (isTablet) {
     boardW = tabletBoardW;
     boardH = boardW * (ROWS / COLS);
   } else {
-    // Phone: board stays FULL WIDTH (width-driven, aspect-locked). Any height
-    // left over after HUD + board goes to the D-pads (capped at 1.35× the
-    // 0.40-ratio baseline so proportions stay thumb-friendly).
-    boardW = width;
-    boardH = width * (ROWS / COLS);
-    const afterBoard = Math.max(200, height - hudReserve - boardH);
-    // Grow cap raised 1.35 → 1.485 (keeps the same +10% headroom as the ratio).
-    const grownH = Math.min(afterBoard - 12, dpadZoneH * 1.485);
-    if (grownH > dpadZoneH) dpadZoneH = Math.floor(grownH);
+    boardW = Math.min(width, availableBoardH * (COLS / ROWS));
+    boardH = boardW * (ROWS / COLS);
   }
-  const footerReserve = dpadZoneH + 12 /* padding */;
 
   // Mutable game state (ref to avoid re-render per tick).
   const gridRef = useRef<Cell[][]>(createGrid());
@@ -531,13 +516,11 @@ export default function PacManScreen() {
     }
   }, []);
 
-  // D-Pad button press → apply input.
+  // Joystick direction → apply input.
   const onDir = useCallback((dir: Direction) => {
     initAudio(); // unlock Web Audio on first gesture
     applyInput(stateRef.current, dir);
   }, []);
-
-  const [dpadActive, setDpadActive] = useState<Direction | null>(null);
 
   // Extra life popup: shows briefly when the engine bumps bonusFlash.
   // NOTE: the hide-timeout handle lives in a REF, not the effect's cleanup —
@@ -895,33 +878,15 @@ export default function PacManScreen() {
         </View>
       </TouchableOpacity>
 
-      {/* 3. Footer (Allen sketch v3, 2026-12-14): slim info row (lives/fruit/
-          pellets) ABOVE two RECTANGLE D-pad zones — the info used to sit between
-          the pads, eating the width the rectangles needed. Hidden during the
-          intro gate (gated=true) so the arcade intro is all-black board +
-          header only, no D-pads or footer chrome. */}
-      {!gated && (
-      <View style={styles.footerZone}>
-        {/* Two rectangle D-pad zones (left + right thumbs) — footer is now
-            100% buttons; info lives in the header HUD (Allen 2026-12-14). */}
-        <View style={styles.footerRow1}>
-          <View style={{ width: dpadZoneW, height: dpadZoneH }}>
-            <DpadCell dir="up" pos="top" zoneW={dpadZoneW} zoneH={dpadZoneH} active={dpadActive} onDir={onDir} setActive={setDpadActive} />
-            <DpadCell dir="left" pos="left" zoneW={dpadZoneW} zoneH={dpadZoneH} active={dpadActive} onDir={onDir} setActive={setDpadActive} />
-            <DpadCell dir="right" pos="right" zoneW={dpadZoneW} zoneH={dpadZoneH} active={dpadActive} onDir={onDir} setActive={setDpadActive} />
-            <DpadCell dir="down" pos="bottom" zoneW={dpadZoneW} zoneH={dpadZoneH} active={dpadActive} onDir={onDir} setActive={setDpadActive} />
-          </View>
-
-          <View style={{ width: dpadCentreGap }} />
-
-          <View style={{ width: dpadZoneW, height: dpadZoneH }}>
-            <DpadCell dir="up" pos="top" zoneW={dpadZoneW} zoneH={dpadZoneH} active={dpadActive} onDir={onDir} setActive={setDpadActive} />
-            <DpadCell dir="left" pos="left" zoneW={dpadZoneW} zoneH={dpadZoneH} active={dpadActive} onDir={onDir} setActive={setDpadActive} />
-            <DpadCell dir="right" pos="right" zoneW={dpadZoneW} zoneH={dpadZoneH} active={dpadActive} onDir={onDir} setActive={setDpadActive} />
-            <DpadCell dir="down" pos="bottom" zoneW={dpadZoneW} zoneH={dpadZoneH} active={dpadActive} onDir={onDir} setActive={setDpadActive} />
-          </View>
+      {/* 3. Footer: one centered joystick on native; web keeps keyboard input. */}
+      {!gated && showJoystick && (
+        <View style={styles.footerZone}>
+          <PacManJoystick
+            size={joystickSize}
+            enabled={!paused && s.phase !== "gameOver"}
+            onDirection={onDir}
+          />
         </View>
-      </View>
       )}
     </View>
   );
@@ -933,80 +898,8 @@ function fruitForLevel(level: number): string {
   return fruits[Math.min(level - 1, fruits.length - 1)];
 }
 
-// One arm of a D-pad zone — ALLEN'S SKETCH v12 (2026-12-14): FLUSH PACK.
-// Up/down keep Allen's approved size (centre column 40%, flush stack, wider
-// than tall). Left/right are the SAME rectangle rotated on their end (taller
-// than wide) and packed FLUSH against the stack — zero gaps anywhere
-// (Allen: too much gap between left/up-down/right; maximize button size).
-const DPAD_GAP = 0;
-const DpadCell: React.FC<{
-  dir: Direction;
-  pos: "top" | "bottom" | "left" | "right";
-  zoneW: number;
-  zoneH: number;
-  active: Direction | null;
-  onDir: (d: Direction) => void;
-  setActive: (d: Direction | null) => void;
-}> = ({ dir, pos, zoneW, zoneH, active, onDir, setActive }) => {
-  const arrow: Record<Direction, string> = { up: "▲", down: "▼", left: "◀", right: "▶" };
-  // Up/down: Allen's approved size (v9 centre column = 40% of zone width,
-  // flush stack, each half the zone height).
-  const SIDE_FRAC = 0.30;                          // side column share (v9)
-  const lrColW = Math.floor(zoneW * SIDE_FRAC);    // v9 side width
-  const centreW = zoneW - lrColW * 2;              // up/down width (v9)
-  const halfH = Math.floor(zoneH / 2);             // up/down height (v9)
-  const midY = halfH;                              // seam between up and down
-  // LEFT/RIGHT (Allen 2026-12-14): the SAME rectangle as up/down
-  // (centreW × halfH), rotated on its end → halfH wide × centreW tall.
-  // Taller than wide, congruent with up/down, and packed FLUSH against the
-  // stack (no gaps). Any leftover width is absorbed as outer side padding
-  // so the whole plus stays centred.
-  // Side buttons = SAME rectangle as up/down rotated on their end, BUT the
-  // width is HARD-CAPPED so the plus can never exceed the zone (the earlier
-  // halfH sizing overflowed the Android screen — Allen screenshot 2026-12-14).
-  // Cap: 2·lrW + centreW ≤ zoneW → lrW ≤ (zoneW − centreW) / 2.
-  const lrW = Math.min(halfH, Math.floor((zoneW - centreW) / 2));
-  const lrH = centreW;
-  const plusW = lrW * 2 + centreW;
-  const startX = Math.max(0, Math.floor((zoneW - plusW) / 2));
-  const lrTop = Math.max(0, Math.floor((zoneH - lrH) / 2)); // centre on seam
-  const wrapStyle: ViewStyle =
-    pos === "top" ? { position: "absolute", left: startX + lrW, top: 0, width: centreW, height: halfH }
-    : pos === "bottom" ? { position: "absolute", left: startX + lrW, top: midY, width: centreW, height: halfH }
-    : pos === "left" ? { position: "absolute", left: startX, top: lrTop, width: lrW, height: lrH }
-    : { position: "absolute", left: startX + lrW + centreW, top: lrTop, width: lrW, height: lrH };
-  return (
-    <View style={wrapStyle} pointerEvents="box-none">
-      <TouchableOpacity
-        style={[
-          styles.dpadBtn,
-          { width: "100%", height: "100%", borderRadius: 10 },
-          active === dir && styles.dpadActive,
-        ]}
-        onPressIn={() => {
-          // Fire on TOUCH-DOWN (Allen 2026-12-14, fix #1): onPress waits for
-          // finger lift, adding 50-150ms of perceived lag. Down-fire makes
-          // the D-pad feel instant, like the arcade.
-          setActive(dir);
-          onDir(dir);
-          // Haptic tap on every D-pad press (Allen 2026-12-14). Light impact
-          // = crisp arcade-button feel. No-op on iOS simulators / web; works
-          // on real Android + iOS devices in a native build (NOT in Expo Go).
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-        }}
-        onPressOut={() => {
-          setTimeout(() => setActive(null), 120);
-        }}
-        activeOpacity={0.8}
-      >
-        <Text allowFontScaling={false} style={[styles.dpadArrow, { fontSize: Math.round(Math.min(zoneW, zoneH) * 0.3) }]}>{arrow[dir]}</Text>
-      </TouchableOpacity>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  // Full-height column: HUD → viewport → footer → D-pad.
+  // Full-height column: HUD → viewport → footer → joystick.
   root: { flex: 1, backgroundColor: C.bg, alignItems: "center", justifyContent: "flex-start", overflow: "hidden" },
   // 1. Upper HUD.
   scoreRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", width: "100%", paddingHorizontal: 20, paddingTop: 10, paddingBottom: 6 },
@@ -1049,25 +942,11 @@ const styles = StyleSheet.create({
   restartText: { color: C.text, fontSize: 16, fontWeight: "600" },
   levelIntro: { color: C.pac, fontSize: 24, fontWeight: "900", letterSpacing: 2 },
   readyText: { color: C.text, fontSize: 20, fontWeight: "900", letterSpacing: 4, marginTop: 12, backgroundColor: "#000", paddingHorizontal: 12, paddingVertical: 4 },
-  // 3. Footer: two cross-shaped D-pads (left + right) with center info (lives, fruit, pellets).
-  // Natural height (NOT flex:1): the board is capped to leave exactly this much
-  // room, so the footer must not grow/shrink — flex:1 was what let it overflow
-  // on tall boards (iPad, 2026-12-14).
-  footerZone: { width: "100%", alignItems: "center", justifyContent: "center", paddingBottom: 6, gap: 4 },
-  footerRow1: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", width: "100%", paddingHorizontal: 4 },
-  // Slim info row above the D-pad zones (lives · fruit · pellets). Moved out of
-  // the middle so the rectangle D-pad zones get the full width (Allen sketch v3).
-  infoRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, paddingVertical: 2 },
-  // Center info: lives, fruit, pellet count
-  centerInfo: { flex: 1, alignItems: "center", justifyContent: "center", gap: 4 },
+  // 3. Footer: one centered joystick. Natural height keeps the board and
+  // joystick inside the reserved layout budget.
+  footerZone: { width: "100%", alignItems: "center", justifyContent: "center", paddingBottom: 6 },
   livesGroup: { flexDirection: "row", gap: 2 },
   fruit: { fontSize: 18 },
   pelletCount: { color: C.muted, fontSize: 12, fontWeight: "bold", textAlign: "center" },
   extraLifeText: { color: C.pac, fontSize: 24, fontWeight: "900", letterSpacing: 3, textShadowColor: "rgba(255,230,0,0.5)", textShadowRadius: 12 },
-  // D-pad button base (size/borderRadius set inline from the responsive dpadBtn).
-  // Max-size D-pad (Allen 2026-12-14): outlined buttons (border restored
-  // 2026-12-14 after Allen reviewed the borderless version).
-  dpadBtn: { backgroundColor: "#111", borderWidth: 1.5, borderColor: C.wall, alignItems: "center", justifyContent: "center" },
-  dpadActive: { backgroundColor: "#3333ff33", borderColor: C.pac },
-  dpadArrow: { color: C.pac, fontSize: 20, fontWeight: "900" },
 });
