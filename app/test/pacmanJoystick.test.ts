@@ -255,6 +255,7 @@ test("subnormal sizes keep center and diagonal dead space safe", () => {
       classifyJoystickHit(center + step, center + step, size),
       null,
     );
+    assert.equal(classifyJoystickHit(0, Number.MIN_VALUE, size), null);
   }
 });
 
