@@ -41,7 +41,10 @@ function diagonalPoint(size: number) {
 test("hit area enlarges without changing the legacy visible target radius", () => {
   const geometry = getJoystickDetentGeometry(SIZE);
   assert.equal(JOYSTICK_DETENT_GEOMETRY.directionTargetRadiusRatio, 0.11);
-  assert.equal(JOYSTICK_DETENT_GEOMETRY.hitTargetRadiusRatio, 0.16);
+  assert.equal(
+    JOYSTICK_DETENT_GEOMETRY.hitTargetRadiusRatio,
+    0.2327272727272727,
+  );
   const point = targetPoint("right");
   assert.equal(
     classifyJoystickTouch(

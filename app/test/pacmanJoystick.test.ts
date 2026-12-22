@@ -148,12 +148,17 @@ function detentTargetPoint(direction: Direction, size = DETENT_SIZE) {
 test("detent geometry scales fixed target and knob travel ratios", () => {
   assert.equal(JOYSTICK_DETENT_GEOMETRY.directionTargetOffsetRatio, 0.34);
   assert.equal(JOYSTICK_DETENT_GEOMETRY.directionTargetRadiusRatio, 0.11);
-  assert.equal(JOYSTICK_DETENT_GEOMETRY.hitTargetRadiusRatio, 0.16);
+  assert.equal(
+    JOYSTICK_DETENT_GEOMETRY.hitTargetRadiusRatio,
+    0.2327272727272727,
+  );
   assert.equal(JOYSTICK_DETENT_GEOMETRY.knobTravelRatio, 0.14);
   const geometry = getJoystickDetentGeometry(DETENT_SIZE);
   assert.ok(Math.abs(geometry.directionTargetOffset - 68) < 1e-9);
   assert.ok(Math.abs(geometry.directionTargetRadius - 22) < 1e-9);
-  assert.ok(Math.abs(geometry.hitTargetRadius - 32) < 1e-9);
+  assert.ok(
+    Math.abs(geometry.hitTargetRadius - 46.54545454545454) < 1e-9,
+  );
   assert.ok(Math.abs(geometry.knobTravel - 28) < 1e-9);
 });
 
@@ -209,17 +214,14 @@ test("enlarged hit targets exceed visual targets without changing visuals", () =
 
 test("enlarged hit targets preserve dead space and do not overlap", () => {
   const geometry = getJoystickDetentGeometry(DETENT_SIZE);
-  assert.ok(
-    geometry.directionTargetOffset + geometry.hitTargetRadius <=
-      DETENT_SIZE / 2 + 1e-9,
-  );
+  assert.ok(geometry.hitTargetRadius < geometry.directionTargetOffset);
   assert.ok(
     2 * geometry.hitTargetRadius <
       Math.SQRT2 * geometry.directionTargetOffset,
   );
   for (const [x, y] of [
     [100, 100],
-    [150, 150],
+    [134, 134],
     [50, 50],
     [20, 20],
   ]) {

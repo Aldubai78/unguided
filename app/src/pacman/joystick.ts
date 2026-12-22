@@ -80,7 +80,8 @@ export interface JoystickDetentTransition {
 export const JOYSTICK_DETENT_GEOMETRY = {
   directionTargetOffsetRatio: 0.34,
   directionTargetRadiusRatio: 0.11,
-  hitTargetRadiusRatio: 0.16,
+  // Second Allen-approved increase: 0.11 -> 0.16 -> same +45.45% again.
+  hitTargetRadiusRatio: 0.2327272727272727,
   knobTravelRatio: 0.14,
 } as const;
 
