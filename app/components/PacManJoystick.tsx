@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   AppState,
@@ -65,11 +65,13 @@ export default function PacManJoystick({
   const [activeDirection, setActiveDirection] = useState<Direction | null>(null);
   const activeDirectionRef = useRef<Direction | null>(null);
   const gestureActiveRef = useRef(false);
+  const mountedRef = useRef(true);
   const enabledRef = useRef(enabled);
   const sizeRef = useRef(size);
   const onDirectionRef = useRef(onDirection);
 
   const resetGesture = useCallback(() => {
+    if (!mountedRef.current) return;
     gestureActiveRef.current = false;
     activeDirectionRef.current = null;
     setActiveDirection(null);
@@ -82,20 +84,15 @@ export default function PacManJoystick({
     }).start();
   }, [knob]);
 
-  useEffect(() => {
-    onDirectionRef.current = onDirection;
-  }, [onDirection]);
-
-  useEffect(() => {
+  useLayoutEffect(() => {
     enabledRef.current = enabled;
-    if (!enabled) resetGesture();
-  }, [enabled, resetGesture]);
-
-  useEffect(() => {
-    if (sizeRef.current !== size) {
-      sizeRef.current = size;
-      resetGesture();
-    }
+    onDirectionRef.current = onDirection;
+   if (!enabled) resetGesture();
+  }, [enabled, onDirection, resetGesture]);
+ 
+  useLayoutEffect(() => {
+    sizeRef.current = size;
+   resetGesture();
   }, [size, resetGesture]);
 
   useEffect(() => {
@@ -105,7 +102,16 @@ export default function PacManJoystick({
     return () => subscription.remove();
   }, [resetGesture]);
 
-  useEffect(() => () => knob.stopAnimation(), [knob]);
+  useLayoutEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      enabledRef.current = false;
+      gestureActiveRef.current = false;
+      activeDirectionRef.current = null;
+      knob.stopAnimation();
+    };
+  }, [knob]);
 
   const updateFromTouch = useCallback(
     (locationX: number, locationY: number) => {

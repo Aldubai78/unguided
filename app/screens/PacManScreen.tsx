@@ -518,6 +518,7 @@ export default function PacManScreen() {
 
   // Joystick direction → apply input.
   const onDir = useCallback((dir: Direction) => {
+    if (pausedRef.current || gatedRef.current) return;
     initAudio(); // unlock Web Audio on first gesture
     applyInput(stateRef.current, dir);
   }, []);

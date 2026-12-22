@@ -205,6 +205,8 @@ export function applyInput(state: GameState, dir: Direction): void {
   // Newest press wins immediately (also kept in the legacy single slot for
   // any other readers).
   state.pacQueuedDir = dir;
+  // A fresh press supersedes any pending mid-tick turn.
+  state.pacMidTickTurn = false;
   // Ring-buffer the press, de-duped: drop an existing entry for this dir so
   // re-taps bubble to the front instead of stacking.
   state.pacDirBuffer = [dir, ...state.pacDirBuffer.filter((d) => d !== dir)].slice(0, DIR_BUFFER_MAX);
@@ -219,6 +221,8 @@ export function applyInput(state: GameState, dir: Direction): void {
 export function tryMidTickTurn(state: GameState, grid: Cell[][], alpha: number): void {
   if (state.phase !== "playing") return;
   if (state.pacDirBuffer.length === 0) return;
+  // A mid-tick turn owns the upcoming step; do not consume stale entries first.
+  if (state.pacMidTickTurn) return;
   // GATE (Allen 2026-12-14): only turn when Pac-Man is RESTING on a cell —
   // i.e. a step has just completed and the next one hasn't started moving
   // him yet. In this fixed-timestep loop that's exactly alpha ≈ 0 (just
@@ -259,22 +263,22 @@ function movePac(state: GameState, grid: Cell[][]): void {
   const skipBufferedTurn = state.pacMidTickTurn === true;
   state.pacMidTickTurn = false;
 
-  // Try buffered directions first (turn if possible). Newest-first buffer
-  // (Allen 2026-12-14): try each buffered press until one is legal; only
-  // the successful one is consumed, so a wall-blocked press stays buffered
-  // for the next tick (classic arcade ~1-tick grace, now multi-press deep).
-  for (let i = 0; i < state.pacDirBuffer.length; i++) {
-    if (skipBufferedTurn) break;
-    const qd = state.pacDirBuffer[i];
+  if (skipBufferedTurn) {
+    // The mid-tick turn already selected this step's direction. Drop older
+    // presses so they cannot override it later.
+    state.pacDirBuffer = [];
+    state.pacQueuedDir = null;
+  } else if (state.pacDirBuffer.length > 0) {
+    // Only the newest pending press may turn Pac-Man. Older entries must not
+    // fall through when that press is blocked.
+    const qd = state.pacDirBuffer[0];
     const nc = state.pac.col + DIRS[qd].col;
     const nr = state.pac.row + DIRS[qd].row;
     if (isWalkableForPac(grid, nc, nr)) {
       state.pacDir = qd;
-      state.pacDirBuffer.splice(i, 1); // consume only the applied press
-      state.pacQueuedDir = state.pacDirBuffer[0] ?? null;
-      break;
+      state.pacDirBuffer = [];
+      state.pacQueuedDir = null;
     }
-    // else: keep it buffered — retry on a later press/tick
   }
 
   // Try current direction
